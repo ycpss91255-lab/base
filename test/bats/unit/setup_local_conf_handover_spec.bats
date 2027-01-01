@@ -703,3 +703,85 @@ _missing_workspace() {
   run grep -F 777m "${TEMP_DIR}/compose.yaml"
   assert_failure
 }
+
+_fail_retirement() {
+  local _failure="$1"
+  shift
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  cp() {
+    if [[ "${_failure:-}" == backup && "${!#}" == "${TEMP_DIR}/${_OLD}.bak" ]]; then
+      touch "${BATS_TEST_TMPDIR}/denied"
+      return 1
+    fi
+    command cp "$@"
+  }
+  rm() {
+    if [[ "${_failure:-}" == removal && "${!#}" == "${TEMP_DIR}/${_OLD}" ]]; then
+      touch "${BATS_TEST_TMPDIR}/denied"
+      return 1
+    fi
+    command rm "$@"
+  }
+  _ok "$@"
+  assert [ -f "${BATS_TEST_TMPDIR}/denied" ]
+  assert_output --partial "${_OLD}"
+  if [[ "${_failure:-}" == backup ]]; then
+    [[ "${output}" =~ [Bb]ack ]]
+  else
+    [[ "${output}" =~ [Rr]emov|[Mm]ove|[Dd]elet ]]
+  fi
+  _assert_kept "${_OLD}"
+  assert [ -f "${TEMP_DIR}/${_NEW}" ]
+  if [[ "$1" != apply ]]; then _ok apply; fi
+}
+
+@test "apply completes despite failed legacy backup (base#2853)" {
+  _fail_retirement backup apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in 777m compose.yaml
+}
+
+@test "apply completes despite failed legacy removal (base#2853)" {
+  _fail_retirement removal apply
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in 777m compose.yaml
+}
+
+@test "set --local completes despite failed legacy backup (base#2853)" {
+  _fail_retirement backup set --local network.ipc shareable
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "set --local completes despite failed legacy removal (base#2853)" {
+  _fail_retirement removal set --local network.ipc shareable
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "add --local completes despite failed legacy backup (base#2853)" {
+  _fail_retirement backup add --local environment.env NEW_TWO=two
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+}
+
+@test "add --local completes despite failed legacy removal (base#2853)" {
+  _fail_retirement removal add --local environment.env NEW_TWO=two
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+}
+
+@test "remove --local completes despite failed legacy backup (base#2853)" {
+  _fail_retirement backup remove --local resources.shm_size
+  _assert_in "OLD_ONE='one'" .env
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
+
+@test "remove --local completes despite failed legacy removal (base#2853)" {
+  _fail_retirement removal remove --local resources.shm_size
+  _assert_in "OLD_ONE='one'" .env
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
