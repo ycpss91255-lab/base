@@ -1331,6 +1331,18 @@ Pure git + filesystem, no docker.
 | `changelog layout: no [Unreleased] anywhere is refused, not passed` | The same rule in the direction that fails open: with no live series every placement rule holds and the tree reports clean, while there is nowhere left to write the next entry. |
 | `changelog layout: a changelog directory with no series files DIES` | The vacuous pass this repo keeps paying for. With nothing to walk, every rule above holds and the lint prints a green line that means the scan found nothing, not that nothing is wrong. |
 
+### test/bats/unit/changelog_workflow_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `self-test.yaml: single-issue-pr checks the changelog section on a pull request only (base#2206)` | - |
+| `self-test.yaml: the changelog step reads the live title, body and files (base#2206)` | - |
+| `self-test.yaml: a PR that still hand-writes its entry passes the changelog step (base#2206)` | - |
+| `self-test.yaml: a PR with no section or an empty one passes and the step says it adds no entry (base#3280)` | - |
+| `pull_request_template: holds an empty changelog section that adds no entry (base#2206)` | - |
+| `self-test.yaml: a badly written section fails the changelog step, which says how to write it (base#3280)` | - |
+| `self-test.yaml: the changelog step is given the token, the repo and the number of its own PR (base#3280)` | - |
+
 ### test/bats/unit/check_selection_spec.bats (38)
 
 classify gave every heavy job one answer, code_changed, so a PR that touched
@@ -4407,7 +4419,7 @@ Time anchor: created_at 2026-11-28T10:00:00Z is epoch 1795860000 (taken from
 | `generated-workflow-actions: a generator that is not named *.sh is scanned (#987)` | A *.sh glob is a roster of file shapes, and the non-vacuity backstop cannot notice the gap because the one known generator keeps the count at 1 |
 | `generated-workflow-actions: ignores an UNTRACKED generator (#987)` | This driver shares the pin registry's walk, so an untracked generator is outside its population too -- one population, not two that can drift (#987) |
 
-### test/bats/unit/ghcr_cleanup_yaml_spec.bats (44)
+### test/bats/unit/ghcr_cleanup_yaml_spec.bats (48)
 
 Structural assertions for this repo's GHCR package-DELETION surface, DERIVED
 from `.github/workflows/` by the deletion operation a workflow performs
@@ -4436,12 +4448,6 @@ header names both on purpose, to say why they are absent.
 `older-than` keeps a retention window, `exclude-tags` preserves the tags
 downstream Dockerfiles pin, `validate` surfaces a lost platform child in the
 log, and the tagged / partial-image rules stay off.
-
-- **Dry-run defaults.** Enforcement is opt-in through the
-`GHCR_CLEANUP_ENFORCE` repository variable, so a scheduled run deletes
-nothing until a human has read a dry run. `dry-run` is resolved in a step
-rather than an `a && b || c` expression, because that idiom collapses to `c`
-exactly on the dispatch-with-dry-run-false branch.
 
 - **Scope and pinning.** One owner, one package, no wildcard expansion; the
 action pinned to an immutable commit SHA rather than a floating tag a third
@@ -4481,11 +4487,15 @@ party can move under a job holding `packages: write`.
 | `ghcr-cleanup.yaml: keeps a retention window via older-than` | Without it, a run overlapping a release eats the by-digest pushes pre-merge |
 | `ghcr-cleanup.yaml: preserves the tags downstream consumers pin` | `latest`, `main` and the `v*` series are a strict preserve list |
 | `ghcr-cleanup.yaml: enables the post-run multi-arch validate scan` | A lost platform child shows in the log, not at someone's `docker pull` |
-| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | The rollout safety net cannot be removed by flipping one literal |
+| `ghcr-cleanup.yaml: dry-run is computed, never hardcoded false` | Hardcoding false bypasses the schedule pause and manual preview |
 | `ghcr-cleanup.yaml: workflow_dispatch dry-run input defaults to true` | A manual run previews unless the operator asks otherwise |
-| `ghcr-cleanup.yaml: scheduled runs stay dry until GHCR_CLEANUP_ENFORCE opts in` | An unfinished rollout costs sprawl, never a broken tag |
 | `ghcr-cleanup.yaml: a dispatch deletes only on a literal false, not on anything-but-true` | Fail-safe, not fail-open: an unexpected input value resolves to dry-run |
+| `ghcr-cleanup.yaml: a dispatch ignores the schedule pause switch` | - |
 | `ghcr-cleanup.yaml: resolves dry-run in a step, not an && \|\| expression` | `a && b \|\| c` collapses to `c` on the one branch that deletes |
+| `ghcr-cleanup.yaml: scheduled cleanup deletes by default` | - |
+| `ghcr-cleanup.yaml: events other than schedule and workflow_dispatch stay dry` | - |
+| `ghcr-cleanup.yaml: paused cleanup warns and stays dry` | - |
+| `ghcr-cleanup.yaml: unknown enforcement warns and stays dry` | - |
 | `ghcr-cleanup.yaml: targets exactly the test-tools package` | One owner, one package: the one base publishes and owns |
 | `ghcr-cleanup.yaml: does not enable wildcard package expansion` | `expand-packages` would widen this to every package in the org |
 | `ghcr-cleanup.yaml: runs on a cron schedule` | The job is scheduled, not merely dispatchable |
@@ -9302,6 +9312,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup rejects missing option values before changing files or calling docker (#2858)` | - |
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
+
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
 
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 
