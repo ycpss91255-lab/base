@@ -188,3 +188,34 @@ _assert_no_values() {
   assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
   assert [ -f "${BATS_TEST_TMPDIR}/out/compose.yaml" ]
 }
+
+@test "set --local keeps the settings of .setup.conf.local in effect (base#2853)" {
+  _old_shm
+  printf '[network]\nipc = "host"\n' > "${TEMP_DIR}/setup.toml"
+  _ok set --local network.ipc private
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "add --local keeps the settings of .setup.conf.local in effect (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok add --local environment.env NEW_TWO=two
+  _ok apply
+  _assert_in 777m compose.yaml
+  _assert_in "OLD_ONE='one'" .env
+  _assert_in "NEW_TWO='two'" .env
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "remove --local removes a key of .setup.conf.local and keeps the others in effect (base#2853)" {
+  _team
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  _ok remove --local resources.shm_size
+  _ok apply
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+  _assert_in "OLD_ONE='one'" .env
+  _assert_retired_to "${_OLD}.bak"
+}
