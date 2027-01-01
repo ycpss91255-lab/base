@@ -114,3 +114,15 @@ fi' >> "${MOCK_DIR}/docker"
   assert_success
   assert_equal "$(< "${BATS_TEST_TMPDIR}/build.log")" 'test TARGET=devel'
 }
+
+@test "run.sh passes TARGET=devel to build.sh when the image is missing (#3140)" {
+  seed_env 'TARGET=devel'
+  write_script "${SANDBOX}/script/build.sh" \
+    'echo "$1 TARGET=${TARGET-unset}" >> "${BATS_TEST_TMPDIR}/build.log"'
+  printf '%s\n' 'if [[ "$1 ${2-}" == "image inspect" ]]; then
+  [[ -s "${BATS_TEST_TMPDIR}/build.log" ]] || exit 1
+fi' >> "${MOCK_DIR}/docker"
+  run_wrapper run
+  assert_success
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/build.log")" 'devel TARGET=devel'
+}

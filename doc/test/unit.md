@@ -12586,7 +12586,7 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
-### test/bats/unit/wrapper_env_clash_children_spec.bats (9)
+### test/bats/unit/wrapper_env_clash_children_spec.bats (10)
 
 | Test | Description |
 |------|-------------|
@@ -12599,6 +12599,7 @@ wrong reason.
 | `build.sh stops on pre hook exit 42 in a project path containing = (#3140)` | - |
 | `build.sh test overrides BUILDKIT_PROGRESS=quiet with plain for Compose (#3140)` | - |
 | `run.sh --build passes TARGET=devel to build.sh test (#3140)` | - |
+| `run.sh passes TARGET=devel to build.sh when the image is missing (#3140)` | - |
 
 ### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
 
