@@ -4495,3 +4495,13 @@ _check_smoke_copy() {
   _check_smoke_copy $'FROM alpine AS build\nCOPY @old/ @old/\n' $'FROM alpine AS build\nCOPY @new/shared/ @old/\nCOPY @new/build/ @old/\n'
   _check_smoke_copy $'COPY payload @old\n'
 }
+
+@test "smoke COPY ignores gaps when only from or the destination matches (#3129)" {
+  _check_smoke_copy $'COPY --from=other @old/ \\\n\n  /out/\n'
+  _check_smoke_copy $'COPY --from=other @old/ \\\n# note\n  /out/\n'
+  _check_smoke_copy $'COPY --chown=1 \\\n  --from=other \\\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY --from=other \\\n# note\n  @old/ /out/\n'
+  _check_smoke_copy $'COPY payload \\\n\n  @old/\n'
+  _check_smoke_copy $'COPY payload \\\n# note\n  @old/\n'
+}

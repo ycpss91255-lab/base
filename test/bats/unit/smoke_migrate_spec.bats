@@ -356,3 +356,7 @@ _check_smoke_move() {
 @test "smoke tree stays for a blank line after the source (#3129)" {
   _check_smoke_move $'COPY test/smoke/ \\\n\n  /out/\n' $'COPY test/smoke/ \\\n\n  /out/\n' $'keep'
 }
+
+@test "smoke tree moves when only from precedes a blank continuation (#3129)" {
+  _check_smoke_move $'COPY --from=other test/smoke/ \\\n\n  /out/\n' $'COPY --from=other test/smoke/ \\\n\n  /out/\n'
+}
