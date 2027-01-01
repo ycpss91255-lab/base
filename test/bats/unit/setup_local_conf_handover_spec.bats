@@ -1279,3 +1279,13 @@ _assert_mode_kept() {
   }
   _assert_mode_kept set --local network.ipc shareable
 }
+
+@test "apply names setup.local.toml, not a temporary file, for a missing personal mount (base#2853)" {
+  _team
+  _old '[volumes]' "mount_1 = ${TEMP_DIR}/missing:/home/\${USER_NAME}/work"
+  _ok apply
+  assert_output --partial "was not found on this machine"
+  run grep -E '/[^[:space:]]*setup[.]local[.]toml' <<< "${output//"${TEMP_DIR}/"/}"
+  assert_failure 1
+  _assert_retired_to "${_OLD}.bak"
+}
