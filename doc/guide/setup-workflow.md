@@ -2,6 +2,20 @@
 
 Part of the [base README](../../README.md). The README keeps a short summary of this topic and links here.
 
+## Reclaiming checkout images
+
+Preview with `just docker prune --orphan-projects --dry-run`. Remove
+`--dry-run` to act on the same selection. For deleted checkouts with matching disk records and no containers or other users of the name, remove product images with a matching path hash immediately. Other names get a `docker rmi` suggestion. `stop` only reports candidates. After moving or copying a checkout, run an updated wrapper there before pruning or you may need to rebuild.
+
+Generated builds receive the physical checkout path in `base.checkout.path`.
+Without the wrapper the label defaults to empty. Empty and missing labels
+are ignored. Each checkout has a record under
+`${XDG_STATE_HOME:-~/.local/state}/base/checkouts`. The nearest existing
+parent must be readable and searchable on the recorded mount and filesystem.
+Stopped containers also count as users. The final name segment must match
+at least eight leading SHA-256 digits of the path, with or without a final
+newline. Smoke images retain their grace period and now require a record.
+
 ## Interactive TUI
 
 `just docker setup-tui` (`./script/setup_tui.sh`) opens the main menu. The backend is `dialog` or `whiptail` (when both are missing it prints a `sudo apt install dialog` hint and exits). Cancel / Esc leaves without saving; saving auto-invokes `setup.sh` to regenerate `.env.generated` + `compose.yaml`.

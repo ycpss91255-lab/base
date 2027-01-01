@@ -193,6 +193,10 @@ reclaim_orphan_dry_run
 reclaim_orphan_removed
 reclaim_network_rm_failed
 reclaim_image_scan
+checkout_record_failed
+reclaim_product_hint
+reclaim_product_manual
+reclaim_product_candidate
 reclaim_image_dry_run
 reclaim_image_removed
 reclaim_image_rm_failed

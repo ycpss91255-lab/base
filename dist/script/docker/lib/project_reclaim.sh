@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# project_reclaim.sh - collect the compose artifacts a base checkout that
-# no longer exists left behind, and nothing else. Two kinds today: the
-# network compose creates, and the per-checkout image compose builds for
-# the smoke harness. Both carry the same proof and are judged by the same
-# rules; everything else is left alone (see WHAT IT DOES NOT COLLECT).
-#
 # The development host is shared. It carries a self-hosted runner tree for
 # a sibling org, a GitLab runner container, ollama, buildx builder state
 # and GPU workloads, and the worst outcome available here is deleting one
@@ -80,13 +73,6 @@
 #     users, and collecting on it would delete an image live checkouts
 #     still resolve. That image is retired by content instead, in
 #     _reclaim_tool_tags.
-#
-#     An image carrying the CHECKOUT PATH label is a different artifact and
-#     IS collected, in _reclaim_orphan_images below. The distinction is not
-#     the artifact kind but whether anything is shared: `<project>-smoke`
-#     is tagged after one checkout's project, stamped with that checkout's
-#     path at build time, and consumed by nothing after the build that
-#     produced it. Same proof, same rules, no sharing to be wrong about.
 #   - Volumes. A volume holds state, and neither its age nor the
 #     disappearance of the path that created it is evidence that the state
 #     is disposable -- the same rule script/ci/reclaim.sh applies to its
@@ -837,13 +823,8 @@ _reclaim_orphan_projects() {
     "young=${_kept_young}" "unattributable=${_refused_unattributable}" \
     "age_unreadable=${_refused_age}"
 
-  # The build images the same proof condemns, swept in the same pass and
-  # for the same callers. Its status is carried rather than returned here:
-  # the network half still has victims to remove, and a caller that heard
-  # "the sweep refused" while networks were being collected could not tell
-  # which half it was about.
   local _image_rc=0
-  _reclaim_orphan_images "${_grace_s}" || _image_rc=$?
+  _reclaim_orphan_images "${_grace_s}" "${2:-auto}" || _image_rc=$?
 
   if (( ${#_victims[@]} == 0 )); then
     return "${_image_rc}"
@@ -868,21 +849,6 @@ _reclaim_orphan_projects() {
 }
 
 # ── orphaned per-checkout build images ───────────────────────────────────
-#
-# The one image class this file DOES collect, and the reason the paragraph
-# above refuses the other one.
-#
-# base's compose.yaml builds `<project>-smoke` for `just test smoke`. The
-# project name is a hash of the checkout's absolute path, so the tag names
-# exactly one checkout; the build stamps that checkout's path onto the
-# image as `base.checkout.path`, the same provenance the network carries;
-# and nothing consumes the image after the build, whose whole result is
-# pass or fail. So the proof, the artifact and the argument are the ones
-# the network rule already rests on, and the measurement that opened this
-# was 275MB of such images that no verb could reclaim -- not the orphan
-# sweep, which removes networks, and not _reclaim_tool_tags, which matches
-# `test-tools:<12hex>` by name.
-#
 # WHAT KEEPS IT OFF THE TOOLING IMAGE is not a name check but the label.
 # test-tools is content-hash tagged ON PURPOSE so one image serves every
 # checkout whose tooling inputs hash alike, and it carries no
@@ -940,70 +906,160 @@ _reclaim_parse_image_facts() {
   return 0
 }
 
-# _reclaim_orphan_images <grace-seconds>
-#
-# Retires every labelled image whose recorded checkout is gone and which is
-# older than the grace window. Returns non-zero only when it refused to act
-# at all (a docker read that failed) -- an image that could not be removed
-# is reported and the next sweep tries again.
-#
-# Every input it cannot place is left alone, exactly as in the network
-# rule: no readable facts, a label that is not an absolute path, an
-# unreadable creation time, a dangling ref. There is no branch here in
-# which failing to recognise something leads to removing it.
-_reclaim_orphan_images() {
-  local _grace_s="${1:?_reclaim_orphan_images requires <grace-seconds>}"
+_checkout_state_dir() {
+  local _state="${XDG_STATE_HOME:-${HOME:+${HOME}/.local/state}}"
+  [[ "${_state}" == /* ]] || return 1
+  printf '%s/base/checkouts' "${_state}"
+}
 
-  local _refs
+_checkout_hash() {
+  local _sum
+  _sum="$(printf '%s' "$1" | sha256sum)" || return 1
+  printf '%s' "${_sum%% *}"
+}
+
+_record_checkout() {
+  local _path="$1" _dir _key _mount _fs _tmp _name
+  _dir="$(_checkout_state_dir)" || return 1
+  _key="$(_checkout_hash "${_path}")" || return 1
+  _mount="$(stat -c %m -- "${_path}")" || return 1
+  _fs="$(stat -f -c %i -- "${_path}")" || return 1
+  _name="${PROJECT_NAME:-base}-smoke"
+  if [[ -n "${IMAGE_NAME:-}" ]]; then
+    _name="${DOCKER_HUB_USER:-local}/${IMAGE_NAME}"
+  fi
+  [[ "${_mount}" == /* && -n "${_fs}" ]] || return 1
+  mkdir -p -- "${_dir}" || return 1
+  _tmp="$(mktemp "${_dir}/.record.XXXXXXXX")" || return 1
+  if printf '%s\n' "${_mount}" "${_fs}" "${_name}" "${_path}" > "${_tmp}" &&
+      mv -fT -- "${_tmp}" "${_dir}/${_key}"; then
+    return 0
+  fi
+  rm -f -- "${_tmp}"
+  return 1
+}
+
+_checkout_deleted() {
+  local _parent="$1" _mount _fs
+  [[ ! -e "$1" && ! -L "$1" ]] || return 1
+  while [[ ! -e "${_parent}" ]]; do
+    [[ ! -L "${_parent}" ]] || return 1
+    _parent="${_parent%/*}"
+    _parent="${_parent:-/}"
+    [[ "${_parent}" != / || -d / ]] || return 1
+  done
+  [[ -d "${_parent}" && -r "${_parent}" && -x "${_parent}" ]] || return 1
+  [[ "$(realpath -e -- "${_parent}")" == "${_parent}" ]] || return 1
+  _mount="$(stat -c %m -- "${_parent}")" || return 1
+  _fs="$(stat -f -c %i -- "${_parent}")" || return 1
+  [[ "${_mount}" == "$2" && "${_fs}" == "$3" ]]
+}
+
+_checkout_unclaimed() {
+  local _dir _keys _key _blob _mount _fs _name _record _found=false
+  _dir="$(_checkout_state_dir)" || return 1
+  _keys="$(cd -- "${_dir}" && find . -mindepth 1 -maxdepth 1 -print)" || return 1
+  while IFS= read -r _key; do
+    _key="${_key#./}"
+    [[ "${_key}" =~ ^[0-9a-f]{64}$ ]] || return 1
+    _blob="$(cat -- "${_dir}/${_key}" && printf .)" || return 1
+    [[ "${_blob}" == *$'\n.' ]] || return 1
+    _mount="${_blob%%$'\n'*}"
+    _blob="${_blob#*$'\n'}"
+    _fs="${_blob%%$'\n'*}"
+    _blob="${_blob#*$'\n'}"
+    _name="${_blob%%$'\n'*}"
+    _record="${_blob#*$'\n'}"
+    _record="${_record%$'\n.'}"
+    [[ "${_mount}" == /* && -n "${_fs}" && -n "${_name}" && "${_record}" == /* ]] || return 1
+    [[ "$(_checkout_hash "${_record}")" == "${_key}" ]] || return 1
+    if [[ "${_record}" == "$1" ]]; then
+      _found=true
+    elif [[ "${_name}" != "$2" ]]; then
+      continue
+    fi
+    _checkout_deleted "${_record}" "${_mount}" "${_fs}" || return 1
+  done <<< "${_keys}"
+  [[ "${_found}" == true ]]
+}
+
+_product_path_matches() {
+  local _suffix="${1##*-}" _hash
+  [[ "${_suffix}" =~ ^[0-9a-f]{8,64}$ ]] || return 1
+  _hash="$(_checkout_hash "$2")" || return 1
+  [[ "${_hash}" == "${_suffix}"* ]] && return 0
+  _hash="$(_checkout_hash "$2"$'\n')" || return 1
+  [[ "${_hash}" == "${_suffix}"* ]]
+}
+
+_product_size() {
+  LC_ALL=C awk -v bytes="$1" 'BEGIN {
+    split("B KB MB GB TB PB", units)
+    for (i = 1; i < 6 && bytes >= 1000; i++) bytes /= 1000
+    printf "%.4g%s", bytes, units[i]
+  }'
+}
+
+_reclaim_product() {
+  local _ref="$1" _path="$2" _mode="$3" _bytes _size
+  local -n _count_out="$4" _bytes_out="$5"
+  [[ "${_ref%:*}" != "${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-}" ]] || return 0
+  _bytes="$(docker image inspect --format '{{.Size}}' "${_ref}")" || return 0
+  [[ "${_bytes}" =~ ^[0-9]+$ ]] || return 0
+  _size="$(_product_size "${_bytes}")" || return 0
+  if ! _product_path_matches "${_ref%:*}" "${_path}"; then
+    if [[ "${_mode}" == prune ]]; then
+      _log_info reclaim reclaim_product_manual "display=manual only (${_size}): docker rmi ${_ref}"
+    fi
+    return 0
+  fi
+  _count_out=$(( _count_out + 1 ))
+  _bytes_out=$(( _bytes_out + _bytes ))
+  [[ "${_mode}" == prune ]] || return 0
+  _log_info reclaim reclaim_product_candidate "display=${_ref} ${_size} ${_path}"
+  [[ "${DRY_RUN:-false}" != true ]] || return 0
+  docker rmi "${_ref}" >/dev/null 2>&1 || _log_warn reclaim reclaim_image_rm_failed \
+    "display=could not retire ${_ref}" "image=${_ref}"
+}
+
+_reclaim_orphan_images() {
+  local _grace_s="$1" _mode="${2:-auto}" _refs _now _cutoff
+  local _ref _facts _created _path _epoch _total=0 _count=0 _size _users
+  local -a _victims=()
   if ! _refs="$(_reclaim_docker_labelled_images)"; then
-    _log_err reclaim reclaim_artifacts_unreadable \
-      "display=cannot list the images carrying a ${_RECLAIM_CHECKOUT_LABEL} label; retiring nothing (a failed listing is not evidence that nothing is labelled)."
+    _log_err reclaim reclaim_artifacts_unreadable "display=cannot list labelled images"
     return 1
   fi
-
-  local _now _cutoff
-  _now="$(date +%s)"
+  _now="$(date +%s)" || return 1
   _cutoff=$(( _now - _grace_s ))
-
-  local _scanned=0 _kept_live=0 _kept_young=0 _refused=0
-  local -a _victims=()
-  local _ref _facts _created _path _epoch
   while IFS= read -r _ref; do
-    [[ -n "${_ref}" ]] || continue
-    # A dangling ref names no image that can be removed safely.
-    [[ "${_ref}" == *'<none>'* ]] && { _refused=$(( _refused + 1 )); continue; }
-    _scanned=$(( _scanned + 1 ))
-    _facts="$(_reclaim_image_facts "${_ref}")" || _facts=""
-    _created=""; _path=""
-    if ! _reclaim_parse_image_facts "${_facts}" _created _path; then
-      _refused=$(( _refused + 1 ))
-      continue
+    [[ -n "${_ref}" && "${_ref}" != *'<none>'* ]] || continue
+    _facts="$(_reclaim_image_facts "${_ref}")" || continue
+    _reclaim_parse_image_facts "${_facts}" _created _path || continue
+    [[ "${_path}" == /* && ! -e "${_path}" ]] || continue
+    _checkout_unclaimed "${_path}" "${_ref%:*}" || continue
+    _users="$(docker ps -aq --filter "ancestor=${_ref}")" || continue
+    [[ -z "${_users}" ]] || continue
+    if [[ "${_ref}" =~ ^base-[a-f0-9]{12}-smoke:latest$ ]]; then
+      _epoch="$(_reclaim_epoch "${_created}")"
+      [[ -n "${_epoch}" ]] || continue
+      (( _epoch < _cutoff )) || continue
+      _victims+=("${_ref}")
+    elif [[ "${_mode}" != auto ]]; then
+      _reclaim_product "${_ref}" "${_path}" "${_mode}" _count _total
     fi
-    if [[ "${_path}" != /* ]]; then
-      _refused=$(( _refused + 1 ))
-      continue
-    fi
-    if [[ -e "${_path}" ]]; then
-      _kept_live=$(( _kept_live + 1 ))
-      continue
-    fi
-    _epoch="$(_reclaim_epoch "${_created}")"
-    if [[ -z "${_epoch}" ]]; then
-      _refused=$(( _refused + 1 ))
-      continue
-    fi
-    if (( _epoch >= _cutoff )); then
-      _kept_young=$(( _kept_young + 1 ))
-      continue
-    fi
-    _victims+=("${_ref}")
   done <<< "${_refs}"
+  if [[ "${_mode}" == stop && "${_count}" -gt 0 ]]; then
+    _size="$(_product_size "${_total}")" || return 0
+    _log_info reclaim reclaim_product_hint \
+      "display=${_count} product images (${_size}): just docker prune --orphan-projects"
+  fi
+  _log_info reclaim reclaim_image_scan "display=${#_victims[@]} orphaned smoke image(s)"
+  _reclaim_smoke_images "${_victims[@]}"
+}
 
-  _log_info reclaim reclaim_image_scan \
-    "display=scoped reclaim: ${_scanned} labelled build image(s); keeping ${_kept_live} whose checkout still exists and ${_kept_young} inside the grace window; left alone ${_refused} that record no readable checkout path." \
-    "scanned=${_scanned}" "live=${_kept_live}" "young=${_kept_young}" \
-    "unattributable=${_refused}"
-
+_reclaim_smoke_images() {
+  local -a _victims=("$@")
   if (( ${#_victims[@]} == 0 )); then
     return 0
   fi

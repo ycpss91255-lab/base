@@ -153,7 +153,7 @@ flowchart LR
 | `script/run.sh` | Run containers (X11/Wayland support; same `--setup` semantics as `build.sh`; `--build` opt-in pre-flight `./script/build.sh test` for fresh-clone CI parity) |
 | `script/exec.sh` | Exec into running containers |
 | `script/stop.sh` | Stop and remove containers |
-| `script/prune.sh` | Prune dangling images / build cache for the repo |
+| `script/prune.sh` | Prune dangling images / build cache for the repo · `just docker prune --orphan-projects --dry-run` · For deleted checkouts with matching disk records and no containers or other users of the name, remove product images with a matching path hash immediately. Other names get a `docker rmi` suggestion. `stop` only reports candidates. After moving or copying a checkout, run an updated wrapper there before pruning or you may need to rebuild. |
 | `script/setup_tui.sh` | Interactive setup.toml editor (dialog / whiptail front-end) |
 | `dist/script/docker/wrapper/setup.sh` | Auto-detect system parameters and generate `.env` / `.env.generated` + `compose.yaml` |
 | `dist/script/docker/lib/_lib.sh` | Core wrapper library (`_load_env`, `_compose`, `_compose_project`, ...) |

@@ -293,7 +293,7 @@ _maybe_prune() {
 # nothing that a consumer's own compose created, because a consumer's
 # compose stamps no such label.
 _reclaim_after_stop() {
-  _reclaim_orphan_projects \
+  _reclaim_orphan_projects "" stop \
     || _log_warn stop stop_reclaim_failed \
       "display=scoped reclaim after stop failed; leaving it for the next run (the stop itself succeeded)."
 }
