@@ -545,6 +545,20 @@ _first_call_line() {
   assert_success
 }
 
+@test "run: multiple labels -> passes original value to issue without creating a combined label (#3021)" {
+  echo "v0.41.0" > "${VERSION_FILE}"
+  export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_LABELS="other"
+  export MONITOR_LABEL="base-upgrade,maintenance"
+  _stub_gh
+
+  run bash "${SCRIPT}" run
+  assert_success
+  run grep -E '^label-create .*base-upgrade,maintenance' "${MOCK_CALLS}"
+  assert_failure 1
+  run grep -E '^create issue create .*--label base-upgrade,maintenance( |$)' "${MOCK_CALLS}"
+  assert_success
+}
+
 @test "run: behind with existing label -> queries labels without recreating and opens issue (#3021)" {
   echo "v0.41.0" > "${VERSION_FILE}"
   export MOCK_LATEST="v0.42.0" MOCK_EXISTING="" MOCK_REQUIRE_LABEL=1
