@@ -1673,12 +1673,27 @@ _dfm_smoke_present() {
   _dfm_smoke_scan "$1" "$2" detect
 }
 
+_dfm_repo_smoke_specs() {
+  local _dir
+  _dir="$(dirname -- "$1")/test"
+  if [[ -d "${_dir}/bats/smoke" ]]; then
+    (cd "${_dir}/bats/smoke" && find . -type f | sed 's#^\./##')
+  fi
+  if [[ -d "${_dir}/smoke" ]]; then
+    (cd "${_dir}/smoke" && find . -type f | sed 's#^\./#shared/#')
+  fi
+}
+
 _dfm_smoke_scan() {
   local _last=""
+  local _specs="${DFM_SPECS:-}"
+  if [[ "$2" == test/smoke && ( "$3" == move || "$3" == plan ) ]]; then
+    _specs="$(_dfm_repo_smoke_specs "$1")" || return 1
+  fi
   if [[ "$3" == rewrite && -n "$(tail -c 1 "$1")" ]]; then
     _last=1
   fi
-  awk -v retired="$2" -v mode="$3" -v stages="${4:-}" \
+  DFM_SPECS="${_specs}" awk -v retired="$2" -v mode="$3" -v stages="${4:-}" \
       -v newroot="${5:-}" -v partial="${_last}" '
     function tokenize(line,   pos) {
       pos = 0
@@ -1735,10 +1750,28 @@ _dfm_smoke_scan() {
       }
       legacy = ""
     }
-    function localPath(t) {
-      sub(/^["\047]/, "", t)
-      sub(/["\047]$/, "", t)
-      return t ~ /^(\.?\/)?test\/smoke(\/|$)/
+    function localPath(t,   n, part, stack, i, depth) {
+      gsub(/["\047\\]/, "", t)
+      if (index(t, "$")) { return 1 }
+      n = split(t, part, "/")
+      depth = 0
+      for (i = 1; i <= n; i++) {
+        if (part[i] == "" || part[i] == ".") { continue }
+        if (part[i] == "..") {
+          if (depth) { depth-- }
+        } else {
+          depth++
+          stack[depth] = part[i]
+        }
+      }
+      if (depth < 2) { return 0 }
+      return (stack[1] == "test" && stack[2] == "smoke") || (stack[1] stack[2] ~ /[?*]/) || index(stack[1] stack[2], "[")
+    }
+    function resolvable(t,   name) {
+      if (t == retired || t == retired "/") { return 1 }
+      name = substr(t, length(retired)+2)
+      if (name == "" || index(name, "/") || index(name, "[") || name ~ /[?*$]/) { return 0 }
+      return (name in seen) && seen[name] != "?" && (mode != "move" || seen[name] == "shared/" name)
     }
     function optionEnd(start,   i, j, c, quote) {
       for (i = start; i <= count; i++) {
@@ -1752,15 +1785,25 @@ _dfm_smoke_scan() {
       }
       return i
     }
-    function mountSources(start,   i, t, n, field, k) {
+    function mountSources(start,   i, stop, t, n, field, k, key, remote, src) {
       for (i = start; i <= count && word[i] ~ /^--/; i++) {
         t = word[i]
         if (t == "--") { break }
-        if (!sub(/^--mount=/, "", t) || t ~ /(^|,)from=/) { continue }
+        stop = optionEnd(i)
+        while (i < stop && i < count) { i++; t = t " " word[i] }
+        if (!sub(/^--mount=/, "", t)) { continue }
+        gsub(/["\047]/, "", t)
         n = split(t, field, ",")
+        remote = src = 0
         for (k = 1; k <= n; k++) {
-          if (sub(/^(src|source)=/, "", field[k]) && localPath(field[k])) { other = 1 }
+          key = tolower(field[k])
+          if (key ~ /^from=/) { remote = 1 }
+          if (key ~ /^(src|source)=/) {
+            sub(/^[^=]*=/, "", field[k])
+            if (localPath(field[k])) { src = 1 }
+          }
         }
+        if (src && !remote) { other = 1 }
       }
     }
     function jsonSources(   i, args, n, part) {
@@ -1795,6 +1838,7 @@ _dfm_smoke_scan() {
         if (remote || i == count) { continue }
         source = 1
         if (spans[i]) { unsafe = 1 }
+        if (spans[i] || !resolvable(t)) { other = 1 }
         if (t == retired || t == retired "/") { whole = 1 }
       }
       if (old && word[1] == "COPY") { trigger = 1 }
@@ -1806,6 +1850,34 @@ _dfm_smoke_scan() {
       twice = whole && stage != "" && index(stages, ":" stage ":")
       emit("shared", twice && continued)
       if (twice) { emit(stage) }
+    }
+    function heredocs(   at, i, t, stop, marker) {
+      at = toupper(word[1]) == "ONBUILD" ? 2 : 1
+      if (count <= at || toupper(word[at]) !~ /^(RUN|COPY|ADD)$/) { return 0 }
+      for (i = at+1; i <= count; i++) {
+        t = word[i]
+        if (t ~ /^[0-9]*<<[^<]/) {
+          sub(/^[0-9]*<</, "", t)
+          marker = sub(/^-/, "", t)
+          stop = optionEnd(i)
+          while (i < stop && i < count) { i++; t = t " " word[i] }
+          gsub(/["\047\\]/, "", t)
+          docs++
+          delimiter[docs] = t
+          stripTabs[docs] = marker
+        } else if (t ~ /^["\047]/ || t ~ /^--/) {
+          i = optionEnd(i)
+        }
+      }
+      return docs
+    }
+    function directive(line) {
+      if (pastDirectives) { return }
+      line = tolower(line)
+      if (line ~ /^[[:space:]]*#[[:space:]]*escape[[:space:]]*=[[:space:]]*\140[[:space:]]*$/) {
+        other = 1
+      }
+      if (line !~ /^[[:space:]]*#[[:space:]]*(syntax|escape|check)[[:space:]]*=/) { pastDirectives = 1 }
     }
     function flush(   i, at, op) {
       if (!nb) { return }
@@ -1841,6 +1913,17 @@ _dfm_smoke_scan() {
       lastCR = cr[nb]
       buf[nb] = substr($0, 1, RSTART-1)
       line = buf[nb]
+      if (docs) {
+        if (stripTabs[doc]) { sub(/^\t+/, "", line) }
+        if (line != delimiter[doc]) { next }
+        doc++
+        if (doc <= docs) { next }
+        docs = 0
+        flush()
+        count = nb = blank = attached = 0
+        next
+      }
+      directive(line)
       legacyLine(line)
       if (line ~ /^[[:space:]]*(#|$)/) {
         if (continued) {
@@ -1852,6 +1935,7 @@ _dfm_smoke_scan() {
         continued = sub(/\\[[:space:]]*$/, "", line)
         tokenize(line)
         if (continued) { next }
+        if (heredocs()) { doc = 1; next }
       }
       flush()
       count = nb = blank = attached = 0
@@ -1910,7 +1994,7 @@ _dfm_smoke_rewrite() {
       return 0
       ;;
     protect)
-      _log_warn upgrade dockerfile_needs_manual_fix "display=  Other Dockerfile instructions still use test/smoke/. Update these references by hand before migrating ($5)"
+      _log_warn upgrade dockerfile_needs_manual_fix "display=  Cannot safely migrate every test/smoke/ source. Check the Dockerfile and resolve the sources by hand ($5)"
       return 0
       ;;
   esac
