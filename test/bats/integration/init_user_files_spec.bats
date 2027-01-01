@@ -300,3 +300,62 @@ _assert_links_followed() {
   assert_success
   refute_line ".hadolint.yaml"
 }
+
+_seed_consumer_without_root_dockerfile() {
+  CONSUMER="$1/consumer"
+  _seed_consumer
+  rm "${CONSUMER}/Dockerfile"
+}
+
+_seeded_paths() {
+  printf '%s\n' README.md doc/README.zh-TW.md doc/README.zh-CN.md \
+    doc/README.ja.md doc/test/TEST.md doc/changelog/CHANGELOG.md \
+    .github/workflows/main.yaml script/entrypoint.sh \
+    test/bats/smoke/shared/consumer_env.bats
+}
+
+_describe_paths() {
+  local _p
+  while IFS= read -r _p; do
+    if [[ -L "${CONSUMER}/${_p}" ]]; then
+      printf 'link %s %s\n' "$(readlink -- "${CONSUMER}/${_p}")" "${_p}"
+    elif [[ -e "${CONSUMER}/${_p}" ]]; then
+      printf '%s %s %s\n' "$(stat -c '%a' -- "${CONSUMER}/${_p}")" \
+        "$(sha256sum < "${CONSUMER}/${_p}" | cut -d' ' -f1)" "${_p}"
+    else
+      printf 'absent %s\n' "${_p}"
+    fi
+  done
+}
+
+_files_outside_base() {
+  (cd "${CONSUMER}" && find . -path ./.git -prune -o -path ./.base -prune \
+    -o ! -type d -print) | sed 's|^\./||' | LC_ALL=C sort
+}
+
+_other_new_repo_paths() {
+  printf '%s\n' Dockerfile compose.yaml .env .env.generated .env.local \
+    test/bats/smoke/{devel-test,runtime-test}/.gitkeep
+}
+
+@test "an empty repo still gets the same nine project files, contents and modes (base#1737)" {
+  umask 022
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/empty"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  refute_output --partial "Keeping your own"
+  assert cmp script/entrypoint.sh .base/dist/dockerfile/entrypoint.sh
+  assert_equal "$(stat -c '%a' script/entrypoint.sh)" "755"
+  assert_equal "$(_seeded_paths | grep -vxF script/entrypoint.sh | _describe_paths)" \
+"644 31a60f04d6e7813b3404f535f798f0c88d2f216b373fd9c8281984b9ed643093 README.md
+644 8cdc36624480d7a2628ec51246f80c1a0176b5e4c03708dbac189878eef6eafc doc/README.zh-TW.md
+644 8cdc36624480d7a2628ec51246f80c1a0176b5e4c03708dbac189878eef6eafc doc/README.zh-CN.md
+644 8cdc36624480d7a2628ec51246f80c1a0176b5e4c03708dbac189878eef6eafc doc/README.ja.md
+644 39171cf038b2a18a13accb067b026ae6c9ae277f9a3c485708dbe32e042c2a69 doc/test/TEST.md
+644 27a408db8a4efe04f310049bd0bbde8a63eb7465e0b8f20486b4538774665fd5 doc/changelog/CHANGELOG.md
+644 3bdff773f8be46842de4749e49c0a3a757d05ae0e8b5d3de8d06bc6a21329867 .github/workflows/main.yaml
+644 e47912d176bd10cc9497247d7151885f3b3380dcaabe79107a3f7d0e7d1eff6a test/bats/smoke/shared/consumer_env.bats"
+  assert_equal "$(_files_outside_base)" \
+    "$({ bash "${INIT}" --list-installed-paths; _seeded_paths; _other_new_repo_paths; } | LC_ALL=C sort -u)"
+}

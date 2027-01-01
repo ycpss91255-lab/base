@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **884 tests**.
+Integration specs under `test/bats/integration/`: **885 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1516,7 +1516,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
-### test/bats/integration/init_user_files_spec.bats (11)
+### test/bats/integration/init_user_files_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -1531,6 +1531,7 @@ the unit `tui_spec`.
 | `a copy that differs only in mode, line endings or one space is the owner's (base#2682)` | - |
 | `a copy of the current file with another mode is the owner's (base#2682)` | - |
 | `a .hadolint.yaml symlink to the owner's file is kept and not staged (base#2682)` | - |
+| `an empty repo still gets the same nine project files, contents and modes (base#1737)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 
