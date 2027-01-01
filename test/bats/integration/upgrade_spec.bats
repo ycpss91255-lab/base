@@ -2228,3 +2228,22 @@ EOF
   run git status --porcelain --untracked-files=all
   assert_output $'?? docker1/.gitignore\n?? docker1/Dockerfile\n?? docker1/script/entrypoint.sh'
 }
+
+@test "upgrade.sh at repo root upgrades cleanly with Git pathspec environment settings (base#2281)" {
+  local mode failed=0
+  for mode in LITERAL NOGLOB GLOB ICASE; do
+    cp -a "${DOWN_DIR}" "${DOWN_DIR}-$mode"
+    cd "${DOWN_DIR}-$mode"
+    git update-index --refresh
+    run env "GIT_${mode}_PATHSPECS=1" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+    local version changes
+    version=$(git show HEAD:.base/.version)
+    changes=$(git status --porcelain --untracked-files=all)
+    if [[ "$status" != 0 || "$version" != v0.9.7 || -n "$changes" ]]; then
+      printf '%s exit=%s version=%s changes=%s\n%s\n' "$mode" "$status" "$version" "$changes" "$output"
+      failed=1
+    fi
+  done
+  assert_equal "$failed" 0
+}
