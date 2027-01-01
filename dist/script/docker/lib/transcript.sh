@@ -473,7 +473,7 @@ _transcript_detach() {
 # ── Source-time setup ───────────────────────────────────────────────
 
 _transcript_start_tee() {
-  local _verb="${1:?}" _tid="${2:?}"
+  local _verb="${1:?}" _tid="${2?}"
   {
     _transcript_meta_line "INFO" "transcript_started verb=${_verb} trace_id=${_tid}"
     _transcript_meta_line "DEBUG" "transcript_trace_${_TRANSCRIPT_TRACE_SOURCE:-generated}"
