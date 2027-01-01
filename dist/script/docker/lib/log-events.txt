@@ -135,6 +135,8 @@ build_verify_all_cached
 build_verify_partly_cached
 build_verify_all_ran
 build_unknown_flag
+build_runtime_test_disabled
+build_runtime_test_overlay_failed
 
 # run.sh
 run_started
@@ -149,6 +151,7 @@ run_build_invoking
 run_build_script_missing
 run_build_image_unresolved
 run_detach_cmd_rejected
+run_runtime_test_rejected
 
 # exec.sh
 exec_not_running
@@ -365,6 +368,7 @@ ci_log_event_registry
 ci_toml_fixture
 ci_canonical_ignore_sync
 ci_tracked_crlf
+ci_workflow_concurrency
 ci_workflow_run_name
 ci_home_literal
 ci_arch_literal
