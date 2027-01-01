@@ -1973,3 +1973,48 @@ _seed_nested_repo() {
   assert [ -d log/upgrade ]
   assert [ ! -e "${NEST_DIR}/log" ]
 }
+
+@test "upgrade.sh reports a conflict in docker/.base as a conflict and restores the repo (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  _seed_conflicting_v098
+  local _before
+  _before="$(git rev-parse HEAD)"
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 1
+  assert_output --partial "docker/.base/ carries local edits that clash with v0.9.8"
+  assert_output --partial "conflicted merge"
+  assert_equal "$(git rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+  assert [ ! -e "$(git rev-parse --git-dir)/MERGE_HEAD" ]
+  run git status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh does not blame a conflict when the pull fails without one (base#2281)" {
+  _seed_nested_repo
+  local _dir
+  for _dir in "${DOWN_DIR}" "${NEST_DIR}/docker"; do
+    cd "${_dir}"
+    run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+        ./.base/dist/script/base/upgrade.sh v0.9.9
+    assert_failure 1
+    refute_output --partial "carries local edits"
+    refute_output --partial "toplevel of the working tree"
+    assert_output --partial "not a conflict"
+    assert_output --partial "git message above"
+    _assert_fatal_body "${output}" upgrade_subtree_pull_failed
+    run git status --porcelain
+    assert_output ""
+  done
+}
+
+@test "upgrade.sh still blames local edits for a conflict when .base is at the top of the repo (base#2281)" {
+  cd "${DOWN_DIR}"
+  _seed_conflicting_v098
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.8
+  assert_failure 1
+  assert_output --partial "A conflict here means .base/ carries local edits that clash with v0.9.8"
+}
