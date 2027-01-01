@@ -151,7 +151,7 @@ a refusal as "do not release".
 | `acceptance custom runtime: runs setup apply only once and only after writing custom settings (#2706)` | - |
 | `acceptance custom runtime: deletes .env.generated and compose.yaml before the setup apply that uses custom settings (#2706)` | - |
 
-### test/bats/unit/acceptance_scaffold_spec.bats (4)
+### test/bats/unit/acceptance_scaffold_spec.bats (5)
 
 | Test | Description |
 |------|-------------|
@@ -159,6 +159,7 @@ a refusal as "do not release".
 | `acceptance scaffold: leaves .git out of .base/ when .git is a worktree file (#3285)` | - |
 | `acceptance scaffold: stops with the reason when a file outside .git cannot be copied (#3285)` | - |
 | `acceptance scaffold: continues when .git lock files vanish during the copy (#3285)` | - |
+| `acceptance scaffold: continues when other files inside .git vanish during the copy (#3285)` | - |
 
 ### test/bats/unit/action_ref_agreement_lint_spec.bats (20)
 

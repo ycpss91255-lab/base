@@ -129,3 +129,11 @@ _stop_remover() {
   _stop_remover
   _assert_scaffolded_without_git
 }
+
+@test "acceptance scaffold: continues when other files inside .git vanish during the copy (#3285)" {
+  _make_git_dir
+  _remove_from_git_once_copied objects/ab tmp_obj
+  _run_acceptance
+  _stop_remover
+  _assert_scaffolded_without_git
+}
