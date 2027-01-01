@@ -401,12 +401,14 @@ _sweep() {
   _gone_image product
   local _product="${REF}"
   _gone_image manual isaac-plain
+  FAKE_MOUNT=/mnt/old _gone_image uncertain isaac-uncertain
   _gone_smoke 172800
   BASE_RECLAIM_AUTO=true _prune --grace 6h
   assert_success
   assert_output --partial 'labelled network(s)'
   _assert_removed "${REF}"
   refute_output --partial alice/isaac-plain
+  refute_output --partial alice/isaac-uncertain
   refute_output --partial "${_product}"
 }
 
@@ -433,7 +435,7 @@ _sweep() {
 }
 
 @test "prune explains uncertain storage and missing records but stop stays quiet (base#1598)" {
-  FAKE_MOUNT=/mnt/old _gone_image mount
+  FAKE_MOUNT=/mnt/old _gone_image detached
   local _mount="${REF}"
   FAKE_FSID=deadbeef _gone_image disk
   local _disk="${REF}" _opt
@@ -466,7 +468,7 @@ _sweep() {
 }
 
 @test "prune reports how many images it scanned kept and could not inspect (base#1598)" {
-  _gone_image unreadable
+  _gone_image broken
   DOCKER_FAIL=image-inspect _prune
   _assert_removed
   assert_line --regexp '1 (labelled |labeled )?image|scanned[ =:]+1'
@@ -546,7 +548,9 @@ _sweep() {
   _gone_image first
   local _first="${REF}"
   _gone_image second
-  export REAL_CAT
+  local _second="${REF}"
+  _gone_image returning
+  export REAL_CAT DOCKER_REVIVE="${REF}"
   REAL_CAT="$(command -v cat)"
   cat > "${BIN_DIR}/cat" <<'EOS'
 #!/usr/bin/env bash
@@ -560,7 +564,7 @@ EOS
   chmod +x "${BIN_DIR}/cat"
   _prune
   assert_success
-  _assert_removed "${_first}" "${REF}"
+  _assert_removed "${_first}" "${_second}"
   while IFS= read -r _file; do
     assert_equal "$(grep -Fxc -- "${_file}" "${DOCKER_DB}/reads")" 1
   done < <(find "${XDG_STATE_HOME}" -type f)

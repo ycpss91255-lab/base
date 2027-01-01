@@ -11,7 +11,7 @@ _downstream_setup() {
   FAKE_FSID=feed1234
   REAL_STAT="$(command -v stat)"
   export TEMP_DIR DOCKER_DB XDG_STATE_HOME HOME FAKE_FSID REAL_STAT
-  unset FAKE_MOUNT DOCKER_FAIL BASE_CHECKOUT_PATH PROJECT_NAME IMAGE_NAME DOCKER_HUB_USER
+  unset FAKE_MOUNT DOCKER_FAIL DOCKER_REVIVE BASE_CHECKOUT_PATH PROJECT_NAME IMAGE_NAME DOCKER_HUB_USER
   mkdir -p "${BIN_DIR}" "${WS}" "${DOCKER_DB}" "${HOME}"
   : > "${DOCKER_DB}/images"
   : > "${DOCKER_DB}/containers"
@@ -229,6 +229,7 @@ _inspect_image() {
   _fail_if image-inspect
   while IFS='|' read -r i_id i_ref i_age i_bytes i_human i_path; do
     _image_is "$1" || continue
+    [[ "${i_ref}" != "${DOCKER_REVIVE:-}" ]] || mkdir -p "${i_path}"
     _image_inspect_fields
     _render "${o_format}"
     return 0
