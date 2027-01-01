@@ -9766,7 +9766,7 @@ smoke specs via `load "${BATS_TEST_DIRNAME}/test_helper"`).
 | `reproducibility_manifest_state: errors when an argument is missing` | The caller-error case, separated from the honest answers above: a missing argument must say so rather than resolve to a verdict |
 | `reproducibility_manifest_state: errors when the directory arg is missing` | The third argument is as load-bearing as the other two -- it is what separates "adopted and lost" from "never ported" -- so a call that omits it says so rather than defaulting to one of those answers |
 
-### test/bats/unit/smoke_migrate_spec.bats (33)
+### test/bats/unit/smoke_migrate_spec.bats (34)
 
 Mirrors `lib/smoke_migrate.sh`. v0.42.0 moved the repo-owned smoke tree from
 a flat `test/smoke/` to the per-stage `test/bats/smoke/` layout and shipped
@@ -9817,6 +9817,7 @@ ambiguous is warned about and left alone, never force-rewritten.
 | `smoke tree protects mixed local references (#3129)` | - |
 | `smoke tree declines a RUN continuation and preserves both conflicting files (#3129)` | - |
 | `smoke tree moves and warns when the retired path itself is split (#3129)` | - |
+| `smoke tree stays for a lowercase destination beside JSON (#3129)` | - |
 
 ### test/bats/unit/source_copy_distinct_spec.bats (4)
 

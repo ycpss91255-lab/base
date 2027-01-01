@@ -426,3 +426,7 @@ _check_smoke_move() {
 @test "smoke tree moves and warns when the retired path itself is split (#3129)" {
   _check_smoke_move $'COPY test/smo\\\nke/a.bats /out/\n' $'COPY test/smo\\\nke/a.bats /out/\n' mixed
 }
+
+@test "smoke tree stays for a lowercase destination beside JSON (#3129)" {
+  _check_smoke_move $'COPY ["test/smoke/a.bats", "/a"]\ncopy payload test/smoke/\n' $'COPY ["test/smoke/a.bats", "/a"]\ncopy payload test/smoke/\n' decline
+}
