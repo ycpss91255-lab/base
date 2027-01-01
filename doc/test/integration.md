@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **887 tests**.
+Integration specs under `test/bats/integration/`: **890 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1573,13 +1573,16 @@ costs this repo nothing.
 | `kcov --merge: the merged covered set is the UNION of the slices' (#726)` | the property the whole mode rests on. A line covered in ONE slice is covered in the merge -- exactly the union, neither more nor less. Asserted as set EQUALITY rather than as a count or a rate, because a merge that lost one slice's lines and gained an equal number of another's would match on any percentage and be wrong. |
 | `kcov --merge: the merged instrumented set is the union, not a sum (#726)` | the denominator half, and the one a SUM would break first. Each slice's kcov runs with the same `--include-path`, so both reports carry the whole instrumented file; adding their `lines-valid` would count every shared line once per slice and drive the rate down as the slice count rose. That is base#730's defect, on the other merge. The merged denominator must be the union -- here, identical to either slice's. |
 
-### test/bats/integration/local_conf_handover_spec.bats (3)
+### test/bats/integration/local_conf_handover_spec.bats (6)
 
 | Test | Description |
 |------|-------------|
 | `the first build uses the settings of .setup.conf.local (base#2853)` | - |
 | `the first run uses the settings of .setup.conf.local (base#2853)` | - |
 | `a build in a clone that was already set up uses the settings of .setup.conf.local (base#2853)` | - |
+| `the first build with both local files names the one in effect (base#2853)` | - |
+| `a build in a clone that was already set up names the one in effect (base#2853)` | - |
+| `a run in a clone that was already set up names the one in effect (base#2853)` | - |
 
 ### test/bats/integration/prev_release_upgrade_spec.bats (28)
 

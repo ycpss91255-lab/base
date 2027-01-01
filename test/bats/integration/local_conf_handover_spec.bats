@@ -116,3 +116,24 @@ _assert_not_converted_named() {
   _wrapper_ok build
   _assert_converted
 }
+
+@test "the first build with both local files names the one in effect (base#2853)" {
+  _never_set_up
+  _both
+  _wrapper_ok build
+  _assert_both_named
+}
+
+@test "a build in a clone that was already set up names the one in effect (base#2853)" {
+  _both
+  _set_up
+  _wrapper_ok build
+  _assert_both_named
+}
+
+@test "a run in a clone that was already set up names the one in effect (base#2853)" {
+  _both
+  _set_up
+  _wrapper_ok run
+  _assert_both_named
+}
