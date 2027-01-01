@@ -590,3 +590,49 @@ _assert_edit_kept() {
   run main apply --base-path "${TEMP_DIR}"
   _assert_edit_kept
 }
+
+_team_error() {
+  _old_shm
+  printf '\n[[build.args]]\nkey = "TZ"\nvalue = "Asia/Taipei\\""\n' >> "${TEMP_DIR}/setup.toml"
+  run main apply --base-path "${TEMP_DIR}"
+  assert_failure
+  refute_output --partial "Could not convert"
+  _assert_untouched
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+}
+
+_assert_old_used_after_repair() {
+  _team
+  _ok apply
+  _assert_in 777m compose.yaml
+  run bash -c 'compgen -G "$1/setup.local.toml?*"' _ "${TEMP_DIR}"
+  assert_failure
+}
+
+@test "apply does not blame .setup.conf.local for an invalid setup.toml (base#2853)" {
+  _team_error
+  _assert_old_used_after_repair
+}
+
+@test "set --local keeps the old settings when setup.toml is invalid (base#2853)" {
+  _team_error
+  run main set --local network.ipc private --base-path "${TEMP_DIR}"
+  refute_output --partial "Could not convert"
+  _assert_old_used_after_repair
+}
+
+@test "set --local without hard links keeps a setup.local.toml created after the check (base#2853)" {
+  _old_shm
+  ln() {
+    if [[ "${!#}" == "${TEMP_DIR}/${_NEW}" ]]; then
+      _other_writer
+    fi
+    return 1
+  }
+  run main set --local network.ipc private --base-path "${TEMP_DIR}"
+  assert [ -f "${BATS_TEST_TMPDIR}/other" ]
+  _assert_untouched
+  _assert_in 555m "${_NEW}"
+  run grep -F 777m "${TEMP_DIR}/${_NEW}"
+  assert_failure
+}
