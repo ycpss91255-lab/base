@@ -176,7 +176,7 @@ a refusal as "do not release".
 | `action-ref-agreement: has a lint-static CI join (#949)` | One plain-runner lint group, no docker |
 | `action-ref-agreement: its failure event id is registered (#949)` | An unregistered id is an anonymous exit |
 
-### test/bats/unit/adr_doc_claims_spec.bats (35)
+### test/bats/unit/adr_doc_claims_spec.bats (43)
 
 | Test | Description |
 |------|-------------|
@@ -215,6 +215,14 @@ a refusal as "do not release".
 | `adr index: the audit rows are in ascending ADR order (base#1121)` | Hand-appending is what produced the 29, 35, 36, 32, 31, 30 tail, and an unsorted table is where a duplicate or a missing row hides |
 | `adr index: each conclusion tally equals what the verdict column says (base#1121)` | R5 tally. The conclusion's counts are derivable from column 2 and were stored instead, which is the P2 violation PRD cites this very file as the example of -- it claimed 18 keep against 21 and 9 elevates-invariant against 10, and filed 00000022 under a verdict its own row contradicts |
 | `adr index: every verdict cell is one the vocabulary table defines (base#1121)` | A verdict cell outside the vocabulary is a word the index defines nowhere, and it would make the tally above pass by never being counted |
+| `lint layout: README check fails when test/lint is absent and a README names 'test/lint/<tool>/' (#2551)` | - |
+| `lint layout: README check ignores script/test/lint_* paths and lifts when test/lint exists (#2551)` | - |
+| `README: no README claims 'test/lint/' when test/lint directory does not exist (#2551)` | - |
+| `lint layout: FAILS an ADR naming 'test/lint/' with only an unrelated dated amendment (#2551)` | - |
+| `lint layout: PASSES an ADR carrying a dated base#2551 amendment in blockquote or heading (#2551)` | - |
+| `lint layout: ADR and index checks lift when test/lint directory exists (#2551)` | - |
+| `doc/adr: every record naming 'test/lint/' carries a dated base#2551 amendment when test/lint is absent (#2551)` | - |
+| `adr index: every record naming 'test/lint/' records that amendment in its audit row when test/lint is absent (#2551)` | - |
 
 ### test/bats/unit/adr_numbering_spec.bats (10)
 
