@@ -441,7 +441,7 @@ printf '{"files":[{"file_name":"main.go","mutations":[%s,%s]}]}' \
 const mainGo = `#!/bin/sh
 d="${0%/*}"
 if [ "$1" = list ]; then
-  printf '%s\n' '{"ImportPath":"` + mod + `/cmd/tool","Name":"main"}'
+  for f in "$d"/fails.*; do printf '{"ImportPath":"` + mod + `/cmd/%s","Name":"main"}\n' "${f##*.}"; done
   exit 0
 fi
 src= last=
@@ -456,27 +456,39 @@ case "$last" in
 . | ./*) at="$(cd "$last" && pwd -P)" ;;
 *) at= ;;
 esac
-if [ "$at" != "$root/cmd/tool" ]; then
+name="${at##*/}"
+if [ "$at" != "$root/cmd/$name" ] || [ ! -e "$d/fails.$name" ]; then
   printf '%s\n' '{"Action":"output","Output":"FAIL [setup failed]\n"}' '{"Action":"fail"}'
   exit 1
 fi
 op="$(sed -n 's/.*return n *\([<>=]*\) *0.*/\1/p' "${src:-$at/main.go}")"
-grep -qxFe "$op" "$d/fails" || exit 0
-printf '%s\n' '{"Action":"fail","Package":"` + mod + `/cmd/tool","Test":"T"}'
+grep -qxFe "$op" "$d/fails.$name" || exit 0
+printf '{"Action":"fail","Package":"` + mod + `/cmd/%s","Test":"T"}\n' "$name"
 exit 1
 `
 
 func mutateMain(t *testing.T, fails string) (int, string) {
 	t.Helper()
+	return mutateMains(t, map[string]string{"tool": fails})
+}
+
+func mutateMains(t *testing.T, fails map[string]string) (int, string) {
+	t.Helper()
 	dir := t.TempDir()
-	bin := fake(t, dir, map[string]string{"go": mainGo, "fails": fails})
+	bin := fake(t, dir, map[string]string{"go": mainGo})
 	module, reports := filepath.Join(dir, "module"), filepath.Join(dir, "reports")
-	tool := filepath.Join(module, "cmd", "tool")
-	err := errors.Join(os.MkdirAll(tool, 0o755), os.Mkdir(reports, 0o755),
+	manifest := mhead
+	err := errors.Join(os.Mkdir(module, 0o755), os.Mkdir(reports, 0o755),
 		os.WriteFile(filepath.Join(bin, "gremlins"), []byte(resolvingGremlins), 0o755),
-		os.WriteFile(filepath.Join(module, "go.mod"), []byte("module "+mod+"\n\ngo 1.21\n"), 0o644),
-		os.WriteFile(filepath.Join(tool, "main.go"), []byte(mainSource), 0o644),
-		os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/cmd/tool/main.go\n"), 0o644))
+		os.WriteFile(filepath.Join(module, "go.mod"), []byte("module "+mod+"\n\ngo 1.21\n"), 0o644))
+	for _, name := range slices.Sorted(maps.Keys(fails)) {
+		cmd := filepath.Join(module, "cmd", name)
+		err = errors.Join(err, os.MkdirAll(cmd, 0o755),
+			os.WriteFile(filepath.Join(cmd, "main.go"), []byte(mainSource), 0o644),
+			os.WriteFile(filepath.Join(bin, "fails."+name), []byte(fails[name]), 0o644))
+		manifest += "M\tdockerfile/config-gen/cmd/" + name + "/main.go\n"
+	}
+	err = errors.Join(err, os.WriteFile(filepath.Join(dir, "manifest"), []byte(manifest), 0o644))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,6 +514,35 @@ func TestMutationJudgesAMainPackageByItsOwnTests(t *testing.T) {
 			status, errOut := mutateMain(t, c.fails)
 			if status != c.status || !strings.Contains(errOut, c.verdict) {
 				t.Errorf("status %d, stderr %q, want status %d and %q", status, errOut, c.status, c.verdict)
+			}
+		})
+	}
+}
+
+func TestMutationJudgesEachMainPackageApart(t *testing.T) {
+	const first, second = mod + "/cmd/first", mod + "/cmd/second"
+	const all = ">=\n<=\n"
+	cases := []struct {
+		name, first, second string
+		verdicts            []string
+	}{
+		{"the first asserts nothing", "", all,
+			[]string{pkgFailed + first + " reason=below measured=0.0 ", second + " ok efficacy=100.0\n"}},
+		{"the second asserts nothing", all, "",
+			[]string{first + " ok efficacy=100.0\n", pkgFailed + second + " reason=below measured=0.0 "}},
+		{"the first fails unmutated", ">\n" + all, all,
+			[]string{pkgFailed + first + " reason=", second + " ok efficacy=100.0\n"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			status, errOut := mutateMains(t, map[string]string{"first": c.first, "second": c.second})
+			if status != 1 {
+				t.Errorf("status %d, want 1", status)
+			}
+			for _, v := range c.verdicts {
+				if !strings.Contains(errOut, v) {
+					t.Errorf("stderr %q, want it to hold %q", errOut, v)
+				}
 			}
 		})
 	}
