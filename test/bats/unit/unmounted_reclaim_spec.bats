@@ -194,3 +194,23 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
 }
+
+@test "prune keeps what a silent disk holds and still finishes within 30 seconds (base#1598)" {
+  local _disk="${WS}/disk" _n _opt
+  _mount "${_disk}" d15c0001 71
+  for _n in 1 2 3 4 5 6 7; do
+    _site "${_disk}/repo${_n}"
+    KEPT+=("${SITE[@]}")
+    (( _n == 1 )) || rm -rf "${_disk}/repo${_n}"
+  done
+  export TROUBLE=hang TROUBLE_PATH="${_disk}"
+  for _opt in --dry-run ''; do
+    run timeout -s KILL 30 bash "${RUNNER}/prune.sh" --orphan-projects ${_opt:+"${_opt}"}
+    _assert_uncertain 'cannot|could not|unable|unavailable|timed? ?out|no (answer|response)|unconfirmed|unreadable|access'
+  done
+  _site "${WS}/plain"
+  rm -rf "${WS}/plain"
+  run timeout -s KILL 30 bash "${RUNNER}/prune.sh" --orphan-projects
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
+}
