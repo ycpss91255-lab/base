@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (89)
+### test/bats/unit/setup_local_conf_handover_spec.bats (92)
 
 | Test | Description |
 |------|-------------|
@@ -9400,6 +9400,9 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `set --local stops cleanly on HUP during conversion (base#2853)` | - |
 | `set --local stops cleanly on INT during conversion (base#2853)` | - |
 | `set --local stops cleanly on TERM during conversion (base#2853)` | - |
+| `apply removes its private copies on HUP before the files are replaced (base#2853)` | - |
+| `apply removes its private copies on INT before the files are replaced (base#2853)` | - |
+| `apply removes its private copies on TERM before the files are replaced (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

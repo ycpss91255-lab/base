@@ -1200,3 +1200,53 @@ _recorded_without_git() {
 @test "set --local stops cleanly on TERM during conversion (base#2853)" {
   _interrupt_conversion TERM set --local network.ipc shareable
 }
+
+_interrupt_before_commit() {
+  export TEMP_DIR BATS_TEST_TMPDIR
+  export _signal="$1"
+  _old_shm
+  mv() {
+    if [[ "${!#}" == */setup.local.toml && "${!#}" != "${TEMP_DIR}/setup.local.toml" ]]; then
+      dirname "$(dirname "${!#}")" > "${BATS_TEST_TMPDIR}/work"
+    fi
+    command mv "$@"
+  }
+  flock() {
+    if compgen -G "${TEMP_DIR}/.setup-apply.*/compose.yaml" > /dev/null; then
+      touch "${BATS_TEST_TMPDIR}/sent"
+      kill -s "${_signal}" "$$"
+      kill -s "${_signal}" "${BASHPID}"
+    fi
+    command flock "$@"
+  }
+  export -f mv flock
+  run env --default-signal=INT bash -c '
+    source /source/dist/script/docker/wrapper/setup.sh
+    toml_bridge_parse() {
+      local _file="$1"
+      shift
+      /usr/local/bin/toml-bridge "$@" < "${_file}"
+    }
+    main "$@"
+  ' _ apply --base-path "${TEMP_DIR}"
+  assert_failure
+  assert [ -f "${BATS_TEST_TMPDIR}/sent" ]
+  run bash -c 'compgen -G "$1/setup.local.toml*" || compgen -G "$2/.setup-apply.*"' _ \
+    "$(cat "${BATS_TEST_TMPDIR}/work")" "${TEMP_DIR}"
+  assert_failure
+  assert [ ! -e "${TEMP_DIR}/compose.yaml" ]
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _assert_untouched
+}
+
+@test "apply removes its private copies on HUP before the files are replaced (base#2853)" {
+  _interrupt_before_commit HUP
+}
+
+@test "apply removes its private copies on INT before the files are replaced (base#2853)" {
+  _interrupt_before_commit INT
+}
+
+@test "apply removes its private copies on TERM before the files are replaced (base#2853)" {
+  _interrupt_before_commit TERM
+}
