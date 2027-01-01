@@ -262,3 +262,20 @@ _assert_uncertain_in_both_modes() {
   assert_line --regexp "${_count}"
   refute_output --partial "${SITE[0]}"
 }
+
+@test "below a directory it may enter but not list prune collects the network and smoke image only (base#1598)" {
+  local -a _cmd=(bash "${RUNNER}/prune.sh" --orphan-projects)
+  mkdir "${WS}/guarded"
+  _site "${WS}/guarded/repo"
+  rm -rf "${WS}/guarded/repo"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+    _cmd=(su -s /bin/bash nobody -c "bash '${RUNNER}/prune.sh' --orphan-projects")
+  fi
+  chmod 111 "${WS}/guarded"
+  run "${_cmd[@]}"
+  chmod 700 "${WS}/guarded"
+  assert_success
+  _assert_removed "network:${SITE[0]}" "${SITE[2]}"
+  _assert_line_has "${SITE[1]}" access
+}
