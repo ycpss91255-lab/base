@@ -895,3 +895,31 @@ _interrupt_conversion() {
 @test "apply stops cleanly on TERM during conversion (base#2853)" {
   _interrupt_conversion TERM
 }
+
+@test "apply preserves mode 0644 and stages privately (base#2853)" {
+  _old_shm
+  chmod 644 "${TEMP_DIR}/${_OLD}"
+  mv() {
+    if [[ "${!#}" == */setup.local.toml && "${!#}" != "${TEMP_DIR}/${_NEW}" ]]; then
+      stat -c %a "$(dirname "${!#}")" > "${BATS_TEST_TMPDIR}/mode"
+    fi
+    command mv "$@"
+  }
+  _ok apply
+  assert_equal "$(cat "${BATS_TEST_TMPDIR}/mode")" 700
+  assert_equal "$(stat -c %a "${TEMP_DIR}/${_NEW}")" 644
+}
+
+@test "set preserves mode 0644 and stages privately (base#2853)" {
+  _old_shm
+  chmod 644 "${TEMP_DIR}/${_OLD}"
+  mv() {
+    if [[ "${!#}" == */setup.local.toml && "${!#}" != "${TEMP_DIR}/${_NEW}" ]]; then
+      stat -c %a "$(dirname "${!#}")" > "${BATS_TEST_TMPDIR}/mode"
+    fi
+    command mv "$@"
+  }
+  _ok set --local network.ipc shareable
+  assert_equal "$(cat "${BATS_TEST_TMPDIR}/mode")" 700
+  assert_equal "$(stat -c %a "${TEMP_DIR}/${_NEW}")" 644
+}
