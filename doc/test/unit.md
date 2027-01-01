@@ -5645,7 +5645,7 @@ OK, error names body + file
 | `_dry_run_cmd: DRY_RUN unset defaults to executing` | - |
 | `_dry_run_cmd: DRY_RUN=true %q-quotes args containing spaces` | - |
 
-### test/bats/unit/logrotate_spec.bats (7)
+### test/bats/unit/logrotate_spec.bats (8)
 
 Wrapper transcript retention: `_logrotate_repoint` (the stable `latest.log`
 symlink follows the newest real file without deleting the previous one) and
@@ -5662,6 +5662,7 @@ directory is a no-op).
 | `_logrotate_prune: never removes the stable symlink itself (#805)` | - |
 | `_logrotate_prune: never prunes a SIBLING service's symlink sharing the dir (#805)` | - |
 | `_logrotate_prune: missing dir is a no-op (best-effort) (#805)` | - |
+| `_logrotate_prune: a newline in a log name never deletes the user file named by its middle fragment (#3031)` | - |
 
 ### test/bats/unit/merged_pr_comment_yaml_spec.bats (12)
 

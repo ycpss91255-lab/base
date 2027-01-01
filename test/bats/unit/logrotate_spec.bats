@@ -120,3 +120,18 @@ teardown() { rm -rf "${TMP_DIR}"; }
   run _logrotate_prune "${TMP_DIR}/does-not-exist" "svc.log" 3 14
   assert_success
 }
+
+@test "_logrotate_prune: a newline in a log name never deletes the user file named by its middle fragment (#3031)" {
+  local _split="${TMP_DIR}/"$'old\nREADME\nx.log'
+  printf 'user\n' > "${TMP_DIR}/README"
+  : > "${TMP_DIR}/new.log"; touch -d "2026-01-03 00:00:00" "${TMP_DIR}/new.log"
+  : > "${_split}"; touch -d "2026-01-02 00:00:00" "${_split}"
+  : > "${TMP_DIR}/plain.log"; touch -d "2026-01-01 00:00:00" "${TMP_DIR}/plain.log"
+  assert [ -f "${_split}" ]
+  _logrotate_prune "${TMP_DIR}" "svc.log" 1 3650
+  assert [ -e "${TMP_DIR}/new.log" ]
+  assert [ ! -e "${TMP_DIR}/plain.log" ]
+  assert [ -f "${TMP_DIR}/README" ]
+  run cat "${TMP_DIR}/README"
+  assert_output "user"
+}
