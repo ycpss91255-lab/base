@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **895 tests**.
+Integration specs under `test/bats/integration/`: **917 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1219,7 +1219,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (8)
+### test/bats/integration/deploy_bundle_flow_spec.bats (24)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1240,6 +1240,22 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: [environment] is baked as ENV into a stage that is not named runtime (#840)` | - |
 | `deploy flow: the README names the versioned image + the tunable config workflow (field-deploy)` | README template |
 | `deploy flow: a work dir outside TMPDIR is refused, not removed (base#1661)` | work-dir rm guard (base#1661) |
+| `deploy flow: re-running deploy keeps existing .env.local content and mode (#2851)` | - |
+| `deploy flow: re-running deploy backs up modified config/ file and prints backup path (#2851)` | - |
+| `deploy flow: repeated deploy keeps earlier config/ backup and creates a new numbered backup (#2851)` | - |
+| `deploy flow: re-running deploy does not back up an unchanged config/ file (#2851)` | - |
+| `deploy flow: --dry-run does not modify user files or create config/ backups (#2851)` | - |
+| `deploy flow: backup write failure exits non-zero and leaves existing bundle files untouched (#2851)` | - |
+| `deploy flow: generated README documents config/ backup on bundle update (#2851)` | - |
+| `deploy flow: re-running deploy backs up only the config/ file that changed (#2851)` | - |
+| `deploy flow: re-running deploy recreates a missing .env.local template (#2851)` | - |
+| `deploy flow: a failed backup of the other config/ file also leaves every existing file untouched (#2851)` | - |
+| `deploy flow: the built-in fallback README documents config/ backup on bundle update (#2851)` | - |
+| `deploy flow: re-running deploy fails when existing .env.local is a directory (#2851)` | - |
+| `deploy flow: re-running deploy fails when existing .env.local is a broken symlink (#2851)` | - |
+| `deploy flow: re-running deploy keeps a valid .env.local symlink and its target content (#2851)` | - |
+| `deploy flow: mkdir failure on output dir preserves exit code rc=143 (#2851)` | - |
+| `deploy flow: backup path occupied by a directory exits non-zero and leaves existing files untouched (#2851)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 
@@ -1264,6 +1280,17 @@ second case drives that, and asserts nothing is staged.
 |------|-------------|
 | `resolve-doc-counts: resolves a real two-branch counter conflict end to end (#857)` | The whole toil, end to end. The load-bearing assertion is that BOTH branches' descriptions survive: a mechanical collapse keeps one side's document, and under the old design that dropped whichever description the other side had written. Here neither side's document holds a description at all, so there is nothing to drop. |
 | `resolve-doc-counts: REFUSES a merge whose sides differ OUTSIDE the generated region, staging nothing (#857)` | The refusal that survives. Inside the fence there is nothing left to disagree about, but the preamble is still hand-written, and adopting one side of a sentence regeneration cannot justify is exactly the trap the hand-typed recipe carried. Nothing is staged, so a half-resolved tree cannot be committed by accident. |
+
+### test/bats/integration/env_generated_compose_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `docker compose --env-file and _load_env match on ordinary, spaced, backtick, command-sub and Chinese values (#2960)` | - |
+| `docker compose --env-file and _load_env resolve identical WS_PATH and mount source for special characters (#2960)` | - |
+| `docker compose --env-file and _load_env resolve identical build args and custom values (#2960)` | - |
+| `docker compose --env-file and _load_env resolve identical account, network mode and GPU values (#2960)` | - |
+| `write_env preserves TZ and APT expressions for both _load_env and compose` | - |
+| `write_env preserves network, IPC and PID expressions for _load_env and compose` | - |
 
 ### test/bats/integration/env_handover_spec.bats (51)
 

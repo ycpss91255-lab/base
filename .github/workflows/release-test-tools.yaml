@@ -20,7 +20,7 @@ run-name: >-
 #                           NOT a prerelease. That question has one
 #                           answer in this repo -- script/ci/release-ref.sh
 #                           -- and release-worker.yaml asks the same one.
-#   push to main (an input of the tooling image, or this workflow, changed)
+#   push to main (workflow or image inputs except config-gen testdata/ and *_test.go)
 #                        -> pushes :main rolling tag (#317 P2)
 #   workflow_dispatch    -> resolves by the ref it was dispatched FROM:
 #                           main takes the :main arm, a v* tag takes the
@@ -92,6 +92,10 @@ on:
       - 'dockerfile/kcov-marker-resync.patch'
       - 'dockerfile/bats-timeout-killer.patch'
       - 'dockerfile/config-gen/**'
+      - '!dockerfile/config-gen/testdata/**'
+      - '!dockerfile/config-gen/**/testdata/**'
+      - '!dockerfile/config-gen/*_test.go'
+      - '!dockerfile/config-gen/**/*_test.go'
       - '.github/workflows/release-test-tools.yaml'
     tags:
       - 'v*'

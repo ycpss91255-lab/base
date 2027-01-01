@@ -888,6 +888,10 @@ suffix marks the local variant that is yours. To retune an env value
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
 
+When you regenerate this folder, setup backs up each config/ file that
+differs from its new default before replacing it. It prints the backup
+path (.bak, .bak.1, ...). Reapply any edits you still need from that copy.
+
 Caution: compose.yaml is machine-generated and fully resolved. To adjust a
 tunable value in the field, edit the matching file under config/ (a mounted
 copy wins over the baked default) and re-run ./deploy.sh up -- do not edit
@@ -1211,6 +1215,26 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_install_deploy_bundle() {
+  local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
+  local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
+  local -n _tunables="${3:?"${FUNCNAME[0]}: missing binds assoc"}"
+  local _name _file
+  if [[ "${DRY_RUN:-false}" != true ]]; then
+    if [[ -f "${_dest}/.env.local" ]]; then
+      rm -f -- "${_src}/.env.local" || return 1
+    fi
+    for _name in "${!_tunables[@]}"; do
+      _file="${_dest}/config/${_name}"
+      [[ -f "${_file}" ]] || continue
+      cmp -s -- "${_file}" "${_src}/config/${_name}" && continue
+      _config_backup setup "${_file}" || return 1
+    done
+  fi
+  _dry_run_cmd mkdir -p "${_dest}" || return
+  _dry_run_cmd cp -a "${_src}/." "${_dest}/"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1370,10 +1394,7 @@ _generate_deploy_bundle() {
 
   # Install the assembled bundle into the output folder.
   if (( _rc == 0 )); then
-    _dry_run_cmd mkdir -p "${_out_dir}" || _rc=$?
-  fi
-  if (( _rc == 0 )); then
-    _dry_run_cmd cp -a "${_work}/." "${_out_dir}/" || _rc=$?
+    _install_deploy_bundle "${_work}" "${_out_dir}" _binds || _rc=$?
   fi
 
   # base#1661: only remove a real child of the temp root; anything else is
@@ -1421,42 +1442,34 @@ _generate_deploy_bundle() {
 # IPC/privileged always read from env var refs; .env provides values.
 # ════════════════════════════════════════════════════════════════════
 
-# _expand_env_cross_refs <input-newline-list> <output-array-name>
-#
-# Reads `KEY=VALUE` entries (one per line, blank lines skipped) and
-# substitutes `${KEY}` references in each value with the value of an
-# earlier-seen sibling KEY. Order-sensitive: forward references (a value
-# referencing a sibling not yet parsed) survive as the literal `${VAR}`,
-# as do unknown references with no matching sibling -- compose.yaml's
-# own substitution layer (.env / shell env) gets a chance at file-load
-# time, surfacing genuinely undefined names visibly rather than silently
-# substituting empty.
-#
-# Resolvespreviously, sibling cross-references in
-# `[environment] env_N` were emitted literally and compose's `${VAR}`
-# substitution does NOT consult sibling environment entries -- so e.g.
-#   env_1 = BUILD_TARGET=production
-#   env_2 = LD_LIBRARY_PATH=/foo/${BUILD_TARGET}/lib
-# would ship `LD_LIBRARY_PATH=/foo//lib` to the container.
 _expand_env_cross_refs() {
   local _input="$1"
   local -n _expand_out_arr="$2"
+  local _cache_entries="${3:-0}"
   _expand_out_arr=()
   declare -A _seen=()
-  local _line _k _v _ref_k _ref_v _expanded
+  local _line _k _v _ref_k _expanded _match
+  local _ref_pattern='\$\{([a-zA-Z0-9_.-]+)\}'
+  local _quoted_cache_pattern='^"([^"\\$]|\\["\\$])*"$'
   while IFS= read -r _line; do
     [[ -z "${_line}" ]] && continue
     _k="${_line%%=*}"
     _v="${_line#*=}"
-    _expanded="${_v}"
-    # Substitute every ${ref_k} found in _v against earlier siblings.
-    # Multiple-pass not needed because _seen already holds fully-expanded
-    # values from prior iterations (transitive references resolve through
-    # the chain naturally).
-    for _ref_k in "${!_seen[@]}"; do
-      _ref_v="${_seen[${_ref_k}]}"
-      _expanded="${_expanded//\$\{${_ref_k}\}/${_ref_v}}"
-    done
+    if (( ${#_expand_out_arr[@]} < _cache_entries )) && [[ "${_v}" =~ ${_quoted_cache_pattern} ]]; then
+      _expanded="${_v:1:-1}"
+      _expanded="${_expanded//\\\"/\"}"
+      _expanded="${_expanded//\\\$/\$}"
+      _expanded="${_expanded//\\\\/\\}"
+    else
+      _expanded=""
+      while [[ "${_v}" =~ ${_ref_pattern} ]]; do
+        _match="${BASH_REMATCH[0]}"
+        _ref_k="${BASH_REMATCH[1]}"
+        _expanded+="${_v%%"${_match}"*}${_seen[${_ref_k}]-${_match}}"
+        _v="${_v#*"${_match}"}"
+      done
+      _expanded+="${_v}"
+    fi
     _seen["${_k}"]="${_expanded}"
     _expand_out_arr+=("${_k}=${_expanded}")
   done <<< "${_input}"

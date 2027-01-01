@@ -349,31 +349,17 @@ _reclaim_tool_context_sources() {
   [[ -z "${_acc}" ]] || _reclaim_tool_copy_srcs "${_dockerfile}:${_start}" "${_acc}"
 }
 
-# _reclaim_tool_context_files <context_root> <relpath>
-#
-# The regular files <relpath> names, relative to <context_root>, one per
-# line. A directory expands to everything under it, in C collation so two
-# hosts under different locales still order it the same way. An absent or
-# unreadable path is a refusal: a file that cannot be read cannot be
-# hashed, and a digest that skips it would claim an image it does not
-# describe.
-#
-# The same refusal is made of every directory the expansion meets, not
-# only the one named. globstar lists a subdirectory it cannot enter as an
-# entry and then walks past it in silence: nothing under it is ever
-# enumerated, so nothing under it ever reaches a `cat` for the digest
-# stream's own guard to fail on, and the -f filter drops the entry
-# itself. The digest completes, status 0, over a tree that is missing a
-# whole subtree. So a directory that cannot be read, or cannot be
-# entered, is refused here, at the entry globstar does list, before the
-# file list is accepted -- and inside the one walk that produces the
-# list, rather than by a second traversal, so the ORDER of that list,
-# which is part of the digest, is exactly what it was before this rule
-# existed.
+_reclaim_tool_excluded() {
+  [[ "$1" == config_gen ]] || return 1
+  [[ "/$2" == */testdata/* || ( "/$2" == */testdata && -d "$3" ) ||
+    ( "$2" == *_test.go && ! -d "$3" ) ]]
+}
+
 _reclaim_tool_context_files() {
   local _root="${1:?_reclaim_tool_context_files requires <context_root>}"
   local _rel="${2:?_reclaim_tool_context_files requires <relpath>}"
   local _abs="${_root%/}/${_rel}"
+  _reclaim_tool_excluded "${3-}" "${_rel}" "${_abs}" && return 0
   if [[ -f "${_abs}" && -r "${_abs}" ]]; then
     printf '%s\n' "${_rel}"
     return 0
@@ -388,6 +374,7 @@ _reclaim_tool_context_files() {
   _saved="$(shopt -p nullglob dotglob globstar)"
   shopt -s nullglob dotglob globstar
   for _f in "${_abs%/}"/**; do
+    _reclaim_tool_excluded "${3-}" "${_f#"${_root%/}"/}" "${_f}" && continue
     if [[ -d "${_f}" && ( ! -r "${_f}" || ! -x "${_f}" ) ]]; then
       _log_err reclaim reclaim_tool_input_unreadable \
         "display=${_f%/} is a directory under a COPYed build-context path but cannot be entered; refusing a digest that would leave everything under it out." \
@@ -401,33 +388,6 @@ _reclaim_tool_context_files() {
   eval "${_saved}"
 }
 
-# _reclaim_tool_dockerfile_hash <dockerfile> [context_root]
-#
-# Prints the content digest of the tooling Dockerfile TOGETHER WITH every
-# file it COPYs from the build context, or nothing at all when the
-# Dockerfile is absent; returns non-zero, having said which line or path,
-# when an input cannot be resolved or read.
-#
-# ABSENT and UNREADABLE are different answers. Absent is the caller's to
-# interpret -- empty output, status 0 -- because a checkout that has no
-# tooling Dockerfile is a fact about the tree, not a failure. Unreadable
-# is a refusal, on the same rule _reclaim_tool_context_files holds every
-# COPY source to: the Dockerfile is an input like any other, and it was
-# the one input that skipped the rule. Existence alone let an unreadable
-# file fall through to a `cat` that wrote to stderr and left sha256sum
-# hashing an EMPTY stream, so every host resolved the one tag
-# e3b0c44298fc -- the digest of the empty string -- and said nothing.
-#
-# Redirected stdin, never `sha256sum <file>`, so no PATH enters the
-# digest: the same content in two checkouts must resolve to ONE tag, which
-# is the property that makes the tag shareable and the reason images are
-# not collected by project label. Each context file contributes its
-# CONTEXT-RELATIVE path and its bytes for the same reason -- the path
-# inside the image is a build input, the checkout it came from is not.
-#
-# With no context COPY at all the stream is the Dockerfile's bytes and
-# nothing else, so a tooling Dockerfile that reads no context keeps
-# exactly the tag it resolved before this rule existed.
 _reclaim_tool_dockerfile_hash() {
   local _dockerfile="${1:?_reclaim_tool_dockerfile_hash requires <dockerfile>}"
   local _context="${2-}"
@@ -445,7 +405,7 @@ _reclaim_tool_dockerfile_hash() {
   [[ -z "${_srcs}" ]] || mapfile -t _list <<< "${_srcs}"
   local _s
   for _s in "${_list[@]}"; do
-    _out="$(_reclaim_tool_context_files "${_context}" "${_s}")" || return 1
+    _out="$(_reclaim_tool_context_files "${_context}" "${_s}" "${3-}")" || return 1
     [[ -z "${_out}" ]] || _files+="${_out}"$'\n'
   done
   # pipefail, in a subshell so the setting cannot leak into a caller that

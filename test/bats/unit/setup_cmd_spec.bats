@@ -5230,3 +5230,123 @@ esac'
     assert_output "$TEMP_DIR/$value"
   done
 }
+
+@test "apply writes reloadable WS_PATH and expanded container env for special-character workspace paths (#2960)" {
+  local _rel _dir _canon _esc _got
+  local -a _dirs=(
+    "it's/myrepo"
+    'say "hi"/myrepo'
+    'a$HOME/myrepo'
+    'a #b/myrepo'
+    'a\b/myrepo'
+    'trail/myrepo '
+  )
+  for _rel in "${_dirs[@]}"; do
+    _dir="${TEMP_DIR}/${_rel}"
+    mkdir -p "${_dir}"
+    _canon="$(cd -- "${_dir}" && pwd -P)"
+    echo 'FROM ubuntu AS devel' > "${_dir}/Dockerfile"
+    cat > "${_dir}/setup.toml" <<'TOML'
+[environment]
+env_1 = "APP_LOG=${WS_PATH}/log"
+
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en HOME=/w/other-home \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dir}" --lang en
+    assert_success
+    run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_dir}/.env.generated"
+    assert_success
+    assert_output "${_canon}."
+    _got="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _env_file_value "$1" WS_PATH v; printf "%s." "${v}"' bash "${_dir}/.env.generated")"
+    assert_equal "${_got%.}" "${_canon}"
+    _esc="${_canon//\'/\\\'}"
+    run grep -Fx "APP_LOG='${_esc}/log'" "${_dir}/.env"
+    assert_success
+  done
+}
+
+@test "apply recovers from legacy unquoted .env.generated with single quote (#2960)" {
+  local _sq="${TEMP_DIR}/it's/legacy-sq"
+  local _sq_canon
+  mkdir -p "${_sq}"
+  _sq_canon="$(cd -- "${_sq}" && pwd -P)"
+  echo 'FROM ubuntu AS devel' > "${_sq}/Dockerfile"
+  cat > "${_sq}/setup.toml" <<'TOML'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+  printf 'USER_NAME=tester\nWS_PATH=%s\n' "${_sq_canon}" > "${_sq}/.env.generated"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en HOME=/w/other-home \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_sq}" --lang en
+  assert_success
+  run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_sq}/.env.generated"
+  assert_success
+  assert_output "${_sq_canon}."
+}
+
+@test "apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)" {
+  local _dl="${TEMP_DIR}/a\$HOME/legacy-dollar"
+  mkdir -p "${_dl}"
+  local _dl_canon
+  _dl_canon="$(cd -- "${_dl}" && pwd -P)"
+  echo 'FROM ubuntu AS devel' > "${_dl}/Dockerfile"
+  cat > "${_dl}/setup.toml" <<'TOML'
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+  local _old
+  for _old in "${_dl_canon}" '$HOME'; do
+    printf 'USER_NAME=tester\nWS_PATH=%s\n' "${_old}" > "${_dl}/.env.generated"
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dl}" --lang en
+    assert_success
+    run env HOME=/w/other-home bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_dl}/.env.generated"
+    assert_success
+    assert_output "${_dl_canon}."
+  done
+}
+
+@test "apply keeps spaced, backtick, command-sub and Chinese workspace paths without running them (#2960)" {
+  local _rel _dir _canon
+  local -a _dirs=(
+    'my work/myrepo'
+    'a`touch RAN`b/myrepo'
+    'a$(touch RAN)b/myrepo'
+    '中文/myrepo'
+  )
+  cd "${TEMP_DIR}"
+  for _rel in "${_dirs[@]}"; do
+    _dir="${TEMP_DIR}/${_rel}"
+    mkdir -p "${_dir}"
+    _canon="$(cd -- "${_dir}" && pwd -P)"
+    echo 'FROM ubuntu AS devel' > "${_dir}/Dockerfile"
+    cat > "${_dir}/setup.toml" <<'TOML'
+[environment]
+env_1 = "APP_LOG=${WS_PATH}/log"
+
+[[volumes]]
+source = "${WS_PATH}"
+target = "/home/${USER_NAME}/work"
+mode = "rw"
+TOML
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${_dir}" --lang en
+    assert_success
+    run bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s." "${WS_PATH}"' bash "${_dir}/.env.generated"
+    assert_success
+    assert_output "${_canon}."
+    run grep -Fx "APP_LOG='${_canon}/log'" "${_dir}/.env"
+    assert_success
+    run find "${TEMP_DIR}" -name RAN
+    assert_success
+    assert_output ""
+  done
+}
