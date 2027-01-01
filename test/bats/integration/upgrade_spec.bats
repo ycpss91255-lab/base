@@ -2018,3 +2018,27 @@ _seed_nested_repo() {
   assert_failure 1
   assert_output --partial "A conflict here means .base/ carries local edits that clash with v0.9.8"
 }
+
+@test "upgrade.sh refuses a .base the enclosing repo does not track, and says so (base#2281)" {
+  local _outer="${BATS_TEST_TMPDIR}/outer" _before
+  mkdir -p "${_outer}/app"
+  git -C "${_outer}" init -q -b main
+  git -C "${_outer}" config user.email t@t
+  git -C "${_outer}" config user.name t
+  git -C "${_outer}" commit -q --allow-empty -m outer
+  cp -a "${DOWN_DIR}/.base" "${_outer}/app/.base"
+  _before="$(git -C "${_outer}" rev-parse HEAD)"
+  cd "${_outer}/app"
+
+  run env LOG_FORMAT=json TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 1
+  _assert_fatal_body "${output}" upgrade_subtree_not_tracked
+  assert_output --partial "${_outer}"
+  refute_output --partial "carries local edits"
+  refute_output --partial '"body":"upgrade_started"'
+  assert_equal "$(git -C "${_outer}" rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat .base/.version)" "v0.9.5"
+  run git -C "${_outer}" status --porcelain
+  assert_output "?? app/"
+}
