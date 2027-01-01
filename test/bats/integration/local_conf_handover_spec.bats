@@ -178,8 +178,8 @@ _assert_settings_named_once() {
   _both
   _set_up
   grep -Fx 'IPC_MODE=private' .env.generated
-  printf '[network]\nipc = "host"\n' > setup.toml
+  printf '[network]\nipc = "shareable"\n' > setup.toml
   _wrapper_ok build
-  grep -Fx 'IPC_MODE=host' .env.generated
+  grep -Fx 'IPC_MODE=shareable' .env.generated
   _assert_both_named
 }
