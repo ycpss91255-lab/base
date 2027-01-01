@@ -9,6 +9,20 @@ if [[ -n "${_DOCKER_LIB_ENV_SOURCED:-}" ]]; then
   return 0
 fi
 _DOCKER_LIB_ENV_SOURCED=1
+declare -gA _wrapper_child_env=()
+
+_with_wrapper_env() {
+  local _child_key
+  local -a _child_args=()
+  for _child_key in "${!_wrapper_child_env[@]}"; do
+    _child_args+=("${_child_key}=${_wrapper_child_env[${_child_key}]}")
+  done
+  if (( ${#_child_args[@]} )); then
+    env "${_child_args[@]}" "$@"
+  else
+    "$@"
+  fi
+}
 
 _env_scan_word() {
   local _esw_text="${1}" _esw_outer="${2}" _esw_nested="${5}"
@@ -58,7 +72,10 @@ _env_scan_word() {
 _env_expansion() {
   local _ee_name="${1}" _ee_op="${2}" _ee_set _ee_tail="" _ee_word=""
   local -n _ee_match="${3}" _ee_value="${4}"
-  if [[ "${_ee_name}" == LC_ALL ]]; then
+  if [[ -n "${_le_wrapper:-}" && -n "${_wrapper_child_env[${_ee_name}]+x}" ]]; then
+    _ee_value="${_wrapper_child_env[${_ee_name}]}"
+    _ee_set=x
+  elif [[ "${_ee_name}" == LC_ALL ]]; then
     _ee_value="${_epl_locale}"
     _ee_set="${_epl_locale_set}"
   else
@@ -141,6 +158,7 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
+  local _le_wrapper="${3-}"
   set -- "${1}" "${2-}" 0 "" "${3-}"
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
@@ -158,10 +176,9 @@ _load_env() {
       _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
     fi
     [[ -n "${_le_key}" ]] || continue
-    if [[ -n "${5-}" && ( "${_le_key}" =~ ^(DRY_RUN|FILE_PATH|_LANG|BUILDKIT_PROGRESS|PASSTHROUGH|ORIG_ARGV)$ ||
+    if [[ -n "${5-}" && ( "${_le_key}" =~ ^(DRY_RUN|FILE_PATH|_LANG|BUILDKIT_PROGRESS|PASSTHROUGH|ORIG_ARGV|_wrapper_child_env)$ ||
         "${5}" =~ (^|$'\n')declare\ -[^[:space:]]+\ ${_le_key}(=|$|$'\n') ) ]]; then
-      export -n "${_le_key}" || return 1
-      declare -g +x "${_le_key}" || return 1
+      _wrapper_child_env["${_le_key}"]="${_le_value}"
       continue
     fi
     export "${_le_key}=${_le_value}" || return 1
@@ -173,6 +190,7 @@ _load_env() {
 
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
+  _wrapper_child_env=()
   [[ -f "${_env_file}" ]] || return 0
   _load_env "${_env_file}" "" "${2-}"
 }

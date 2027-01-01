@@ -590,7 +590,7 @@ main() {
         "display=building the local test-tools image ${_test_tools_image}; this can take several minutes on a cold cache. To skip it, set TEST_TOOLS_IMAGE to a pre-built image; if the Alpine CDN is unreachable, set APK_MIRROR to a reachable mirror." \
         "image=${_test_tools_image}" >&2
       local _tools_rc=0
-      docker build "${_tools_args[@]}" \
+      _with_wrapper_env docker build "${_tools_args[@]}" \
         -t "${_test_tools_image}" \
         -f "${_tools_dockerfile}" \
         "${_tools_context}" || _tools_rc=$?
