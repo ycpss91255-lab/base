@@ -530,3 +530,26 @@ _assert_conflict() {
   _assert_in 777m "${_NEW}"
   _assert_in 777m compose.yaml
 }
+
+@test "set --local converts privately without hard links and respects an existing file (base#2853)" {
+  _old_shm
+  chmod 600 "${TEMP_DIR}/${_OLD}"
+  umask 022
+  ln() {
+    return 1
+  }
+  _ok set --local network.ipc host
+  _assert_in 777m "${_NEW}"
+  run stat -c %a "${TEMP_DIR}/${_NEW}"
+  assert_success
+  assert_output 600
+  _ok apply
+  _assert_in 777m compose.yaml
+  TEMP_DIR="${TEMP_DIR}/both"
+  _both
+  _ok set --local network.ipc host
+  _assert_in 555m "${_NEW}"
+  _assert_untouched
+  _ok apply
+  _assert_in 555m compose.yaml
+}
