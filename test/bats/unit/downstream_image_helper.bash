@@ -227,6 +227,7 @@ _ps() {
 _inspect_image() {
   local i_id i_ref i_age i_bytes i_human i_path
   _fail_if image-inspect
+  [[ "${o_format}" != *.Size* ]] || _fail_if image-size
   while IFS='|' read -r i_id i_ref i_age i_bytes i_human i_path; do
     _image_is "$1" || continue
     [[ "${i_ref}" != "${DOCKER_REVIVE:-}" ]] || mkdir -p "${i_path}"

@@ -590,3 +590,12 @@ EOS
   assert_success
   _assert_removed "${REF}"
 }
+
+@test "prune explains an image whose size alone cannot be read (base#1598)" {
+  local _opt
+  _gone_image partial
+  for _opt in --dry-run ''; do
+    DOCKER_FAIL=image-size _prune ${_opt:+"${_opt}"}
+    _assert_retained "${REF}" 'size|inspect|metadata|image (facts|data)|read .*image'
+  done
+}
