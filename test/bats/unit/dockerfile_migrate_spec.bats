@@ -4637,3 +4637,7 @@ _check_smoke_copy() {
     _check_smoke_copy "${_other}${_json}${_copy}" "${_other}${_json}${_copy/@old/@new/shared}"
   done
 }
+
+@test "smoke COPY stops parsing flags at the option terminator (#3129)" {
+  _check_smoke_copy $'COPY -- --from=other @old/ /out/\n' $'COPY -- --from=other @new/shared/ /out/\n'
+}

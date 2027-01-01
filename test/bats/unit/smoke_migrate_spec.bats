@@ -329,6 +329,10 @@ _check_smoke_move() {
       fi
     fi
     diff -u "${_df}.want" "${_df}"
+    local _source
+    while IFS= read -r _source; do
+      assert [ -e "${TEMP_DIR}/${_source}" ]
+    done < <(grep -oE 'test/bats/smoke/shared/([ab]\.bats)?' "${_df}")
     rm -rf "${TEMP_DIR}/test" "${TEMP_DIR}/original"
   done
 }
@@ -446,4 +450,9 @@ _check_smoke_move() {
     _check_smoke_move "${_other}${_json}${_copy}" "${_other}${_json}${_copy/test\/smoke/test/bats/smoke/shared}"
   done
   _check_smoke_move "${_json}"$'COPY test/smoke/a.bats \\\n# note\n  /a\n' "${_json}"$'COPY test/bats/smoke/shared/a.bats \\\n# note\n  /a\n'
+}
+
+@test "smoke tree stops parsing flags at the option terminator (#3129)" {
+  touch "$TEMP_DIR/--from=other"
+  _check_smoke_move $'COPY -- --from=other test/smoke/ /out/\n' $'COPY -- --from=other test/bats/smoke/shared/ /out/\n'
 }
