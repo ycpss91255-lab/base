@@ -1250,3 +1250,32 @@ _interrupt_before_commit() {
 @test "apply removes its private copies on TERM before the files are replaced (base#2853)" {
   _interrupt_before_commit TERM
 }
+
+_assert_mode_kept() {
+  local _root="${TEMP_DIR}" _mode
+  umask 022
+  for _mode in 640 664; do
+    TEMP_DIR="${_root}/${_mode}"
+    _old_shm
+    chmod "${_mode}" "${TEMP_DIR}/${_OLD}"
+    _ok "$@"
+    _assert_in 777m "${_NEW}"
+    assert_equal "$(stat -c %a "${TEMP_DIR}/${_NEW}")" "${_mode}"
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "apply preserves group modes 0640 and 0664 (base#2853)" {
+  _assert_mode_kept apply
+}
+
+@test "set --local preserves group modes 0640 and 0664 (base#2853)" {
+  _assert_mode_kept set --local network.ipc shareable
+}
+
+@test "set --local preserves group modes 0640 and 0664 without hard links (base#2853)" {
+  ln() {
+    return 1
+  }
+  _assert_mode_kept set --local network.ipc shareable
+}
