@@ -538,7 +538,7 @@ _assert_conflict() {
   ln() {
     return 1
   }
-  _ok set --local network.ipc host
+  _ok set --local network.ipc private
   _assert_in 777m "${_NEW}"
   run stat -c %a "${TEMP_DIR}/${_NEW}"
   assert_success
@@ -547,7 +547,7 @@ _assert_conflict() {
   _assert_in 777m compose.yaml
   TEMP_DIR="${TEMP_DIR}/both"
   _both
-  _ok set --local network.ipc host
+  _ok set --local network.ipc private
   _assert_in 555m "${_NEW}"
   _assert_untouched
   _ok apply
