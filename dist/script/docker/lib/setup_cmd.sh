@@ -1620,7 +1620,11 @@ _setup_commit_locked() {
   fi
   while (( $# >= 2 )); do
     case "${2##*/}" in
-      setup.local.toml) [[ ! -e "$2" && ! -L "$2" ]] || return 1 ;;
+      setup.local.toml)
+        if [[ -e "$2" || -L "$2" ]]; then
+          _ini_local_conflict
+          return 1
+        fi ;;
       compose.yaml)
         if [[ "${_INIT_DEFER_ENV:-}" == 1 && -n "${_compose_reason}" ]]; then
           shift 2
@@ -1699,6 +1703,12 @@ _setup_replace_outputs() {
   local _sac_failed=-1
   for (( _i = 0; _i < _sac_n; _i++ )); do
     _d="${_sac_dst[_i]}"
+    if [[ "${_d}" == */setup.local.toml ]]; then
+      _ini_local_publish "${_sac_src[_i]}" "${_d}" && continue
+      _ini_local_conflict || :
+      _sac_failed="${_i}"
+      break
+    fi
     if [[ -d "${_d}" ]] \
         || ! mv -f -- "${_sac_src[_i]}" "${_d}" \
         || [[ -e "${_sac_src[_i]}" || -L "${_sac_src[_i]}" ]] \
@@ -1718,6 +1728,7 @@ _setup_replace_outputs() {
   local _j
   for (( _j = _sac_failed; _j >= 0; _j-- )); do
     _d="${_sac_dst[_j]}"
+    [[ "${_d}" != */setup.local.toml ]] || continue
     if (( _sac_had[_j] )); then
       if [[ -d "${_d}" ]] || ! mv -f -- "${_sac_prev}/${_j}" "${_d}"; then
         _sac_lost+=("${_d}")

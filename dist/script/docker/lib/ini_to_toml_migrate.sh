@@ -912,6 +912,28 @@ _ini_local_retire() {
     "display=$(_ini_to_toml_migrated_message "${_ini##*/}" setup.local.toml "${_bak}" "${_ini}")" >&2
 }
 
+_ini_local_conflict() {
+  local _text
+  case "${_LANG:-en}" in
+    zh-TW) _text="無法建立 setup.local.toml，若檔案已存在則不會覆寫" ;;
+    zh-CN) _text="无法创建 setup.local.toml，如果文件已存在则不会覆盖" ;;
+    ja) _text="setup.local.toml を作成できません。既存のファイルは上書きしません" ;;
+    *) _text="Could not create setup.local.toml. An existing file will not be overwritten" ;;
+  esac
+  _log_warn setup ini_local_settings "display=${_text}" "reason=conflict" >&2
+  return 1
+}
+
+_ini_local_publish() (
+  local _copy
+  ln -T -- "$1" "$2" 2>/dev/null && return 0
+  [[ ! -e "$2" && ! -L "$2" ]] || return 1
+  _copy="$(mktemp "${2}.XXXXXXXX")" || return 1
+  trap 'rm -f -- "${_copy}"' EXIT
+  cat -- "$1" > "${_copy}" || return 1
+  mv -nT -- "${_copy}" "$2" && [[ ! -e "${_copy}" ]]
+)
+
 _ini_local_convert() (
   local _stage _candidate
   umask 077
@@ -920,7 +942,7 @@ _ini_local_convert() (
   _candidate="${_stage}/setup.local.toml"
   _ini_to_toml_convert "$1" "${_candidate}" || return 1
   _setup_conf_check_known "${_stage}" || return 1
-  ln -- "${_candidate}" "$2"
+  _ini_local_publish "${_candidate}" "$2" || return 3
 )
 
 _ini_local_prepare() {
@@ -956,6 +978,9 @@ _ini_local_prepare() {
       else
         _ini_local_retire "${_ini}" "${_sum}" || return 1
       fi
+    elif (( $? == 3 )); then
+      _ini_local_conflict
+      return 1
     else
       _ini_local_notice "${_ini}" "${_toml}" failed
     fi
