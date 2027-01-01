@@ -190,7 +190,8 @@ _env_file_value() {
   [[ -f "${_file}" ]] || return 0
   local _line
   while IFS= read -r _line || [[ -n "${_line}" ]]; do
-    [[ "${_line}" == "${_key}="* ]] && _efv_out="${_line#*=}"
+    [[ "${_line}" == "${_key}="* ]] || continue
+    _env_parse_line "${_line}" _key _efv_out || _efv_out=""
   done < "${_file}"
   return 0
 }

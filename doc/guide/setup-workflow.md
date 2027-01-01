@@ -76,6 +76,7 @@ scaffolding on the next `just base upgrade`.
 | `post` non-zero | Overrides wrapper exit code; cleanup still runs (run.sh) |
 | Not executable | Hard fail with `chmod +x` hint |
 | `--dry-run` | Both hooks silently skipped |
+| `stop` with Compose help after `--` (including `-vh`) or an invalid `--help` or `--dry-run` value | Both hooks skipped, Compose exit code returned |
 
 **Example — jetson_sdk_manager binfmt setup:**
 

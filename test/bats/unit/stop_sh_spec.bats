@@ -626,6 +626,112 @@ EOS
   done
 }
 
+@test "stop.sh refuses -- -v when another checkout shares the project (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  run bash "${SANDBOX}/stop.sh" -- -v
+  assert_failure
+  assert_output --partial "'-v'"
+  refute_output --partial "Tearing down containers"
+  refute_line --regexp '^docker '
+}
+
+@test "stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  seed_argv_hooks "${SANDBOX}" stop
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOS'
+_reclaim_orphan_projects() {
+  touch "${TEMP_DIR}/reclaimed"
+}
+EOS
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker' >> "${TEMP_DIR}/docker.log"
+printf ' %q' "$@" >> "${TEMP_DIR}/docker.log"
+printf '\n' >> "${TEMP_DIR}/docker.log"
+if [[ "$1" == "ps" ]]; then
+  cat "${DOCKER_PS_A_FILE}"
+  exit 0
+fi
+printf 'docker'
+printf ' %q' "$@"
+printf '\n'
+if [[ "$1" == "compose" && -n "${COMPOSE_EXIT:-}" ]]; then
+  exit "${COMPOSE_EXIT}"
+fi
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  local _rc
+  for _rc in 0 42; do
+    rm -f "${HOOK_ARGV_DIR}/pre" "${HOOK_ARGV_DIR}/post" "${TEMP_DIR}/reclaimed"
+    : > "${TEMP_DIR}/docker.log"
+    printf 'compose_exit=%s\n' "${_rc}"
+    COMPOSE_EXIT="${_rc}" run bash "${SANDBOX}/stop.sh" -v --prune -- --help
+    assert_equal "${status}" "${_rc}"
+    assert_output --partial "compose"
+    assert_output --partial "down"
+    assert_output --partial "--help"
+    refute_output --partial "Tearing down containers"
+    refute_output --partial "No containers found"
+    refute_output --partial "another checkout"
+    refute_output --partial "cannot be applied"
+    grep -Eq '^docker compose (.* )?down (.* )?--help$' "${TEMP_DIR}/docker.log"
+    run grep -E '^docker (ps|network|image|stop|rm) ' "${TEMP_DIR}/docker.log"
+    assert_equal "${status}" 1
+    [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+    [[ ! -e "${TEMP_DIR}/reclaimed" ]]
+  done
+}
+
+@test "stop.sh calls only compose for forwarded help on a shared project (base#2573)" {
+  mkdir -p "${TEMP_DIR}/other"
+  _row cid-own "${SANDBOX}"
+  _row cid-other "${TEMP_DIR}/other"
+  seed_argv_hooks "${SANDBOX}" stop
+  cat >> "${SANDBOX}/.base/dist/script/docker/lib/_lib.sh" <<'EOS'
+_reclaim_orphan_projects() {
+  touch "${TEMP_DIR}/reclaimed"
+}
+EOS
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${TEMP_DIR}/docker.log"
+if [[ "$1" == "ps" ]]; then
+  cat "${DOCKER_PS_A_FILE}"
+fi
+EOS
+  chmod +x "${BIN_DIR}/docker"
+
+  run bash "${SANDBOX}/stop.sh" -v --prune
+  assert_success
+  grep -q '^docker ps ' "${TEMP_DIR}/docker.log"
+  grep -q '^docker stop cid-own$' "${TEMP_DIR}/docker.log"
+  grep -q '^docker network prune ' "${TEMP_DIR}/docker.log"
+  grep -q '^docker image prune ' "${TEMP_DIR}/docker.log"
+  [[ -e "${HOOK_ARGV_DIR}/pre" && -e "${HOOK_ARGV_DIR}/post" ]]
+  [[ -e "${TEMP_DIR}/reclaimed" ]]
+
+  local _arg _stop_status
+  for _arg in --help -h -vh --help=true; do
+    rm -f "${HOOK_ARGV_DIR}/pre" "${HOOK_ARGV_DIR}/post" "${TEMP_DIR}/reclaimed"
+    : > "${TEMP_DIR}/docker.log"
+    printf 'input: -v --prune -- %s\n' "${_arg}"
+    run bash "${SANDBOX}/stop.sh" -v --prune -- "${_arg}"
+    _stop_status="${status}"
+    run grep -Ev '^docker compose ' "${TEMP_DIR}/docker.log"
+    assert_output ""
+    assert_equal "${_stop_status}" 0
+    run grep -Ec "^docker compose .* down --remove-orphans ${_arg}\$" "${TEMP_DIR}/docker.log"
+    assert_output 1
+    [[ ! -e "${HOOK_ARGV_DIR}/pre" && ! -e "${HOOK_ARGV_DIR}/post" ]]
+    [[ ! -e "${TEMP_DIR}/reclaimed" ]]
+  done
+}
+
 @test "stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)" {
   mkdir -p "${TEMP_DIR}/other"
   ln -s "${SANDBOX}" "${TEMP_DIR}/link"

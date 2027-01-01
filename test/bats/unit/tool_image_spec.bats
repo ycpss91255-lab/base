@@ -260,6 +260,22 @@ printf '%s\n' \"\${_TOML_BRIDGE_RESOLVED}\""
   assert_line "image inspect ${_tag}"
 }
 
+@test "tool-image: toml_bridge includes copied testdata and Go tests in its tag" {
+  _seed_demo_subtree
+  local path previous="" ctx="${SUB}/dockerfile"
+  mkdir -p "${ctx}/testdata"
+  printf 'COPY testdata/ /data/\nCOPY sample_test.go /src/\n' >> "${ctx}/Dockerfile.toml-bridge"
+  touch "${ctx}/testdata/input" "${ctx}/sample_test.go"
+  for path in toml_bridge.py testdata/input sample_test.go; do
+    printf 'change\n' >> "${ctx}/${path}"
+    run --separate-stderr bash -c "source '${LIB}/toml_bridge.sh' && _toml_bridge_derive_image"
+    assert_success
+    assert_output --regexp '^toml-bridge:[0-9a-f]{12}$'
+    refute_output "${previous}"
+    previous="${output}"
+  done
+}
+
 # why: the bridge's functions are wrappers over the helper, so the bridge
 #      and the helper name the same tag.
 @test "tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree" {
