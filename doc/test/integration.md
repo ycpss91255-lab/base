@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **940 tests**.
+Integration specs under `test/bats/integration/`: **941 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1530,7 +1530,7 @@ the unit `tui_spec`.
 | `a rollback after INI-to-TOML conversion drops the new numbered backup and keeps the prior .bak (#2732)` | - |
 | `init that fails after converting both INI layers keeps every earlier numbered backup and leaves no new one (#2732)` | - |
 
-### test/bats/integration/init_rollback_spec.bats (12)
+### test/bats/integration/init_rollback_spec.bats (13)
 
 | Test | Description |
 |------|-------------|
@@ -1546,6 +1546,7 @@ the unit `tui_spec`.
 | `init.sh in docker[1] does not take docker1's tracked build.sh for the untracked one it retired (base#2281)` | - |
 | `init.sh with Git pathspec environment settings stages only its own nested files (base#2281)` | - |
 | `init.sh with Git pathspec environment settings stages both ends of its nested smoke spec move (base#2281)` | - |
+| `failed init restores the legacy config index and working copy at both depths (base#2281)` | - |
 
 ### test/bats/integration/init_user_files_spec.bats (22)
 

@@ -596,3 +596,38 @@ _seed_template_remote() {
   done
   assert_equal "$failed" 0
 }
+
+@test "failed init restores the legacy config index and working copy at both depths (base#2281)" {
+  local layout state dir failed=0 legacy=config/docker/setup.conf
+  for layout in docker .; do
+    for state in clean staged; do
+      dir="${CONSUMER}-${layout}-${state}"
+      _git_init_repo "$dir"
+      _seed_subtree "$dir/$layout"
+      _seed_consumer_files "$dir/$layout"
+      cd "$dir/$layout"
+      mkdir -p config/docker
+      printf '[network]\nport_1 = 8080:80\nport_1 = 9090:90\n' > "$legacy"
+      git add -A
+      git commit -qm "track legacy config"
+      if [[ "$state" == staged ]]; then
+        echo 'port_2 = 8181:81' >> "$legacy"
+        git add "$legacy"
+        echo 'port_3 = 8282:82' >> "$legacy"
+      fi
+      cp "$legacy" "$BEFORE"
+      git ls-files -s > "$dir.index"
+      run ./.base/dist/script/base/init.sh
+      assert_failure
+      assert_output --partial '[network] port_1'
+      cmp "$legacy" "$BEFORE"
+      assert [ ! -e .setup.conf ]
+      git ls-files -s > "$dir.after"
+      if ! diff -u "$dir.index" "$dir.after"; then
+        echo "$layout $state"
+        failed=1
+      fi
+    done
+  done
+  assert_equal "$failed" 0
+}
