@@ -1428,7 +1428,7 @@ fail on the next formatting change for a reason none of them is about.
 | `_check_test_md_drift: counts a shipped smoke spec as spec files (#848)` | - |
 | `_check_test_md_drift: FAILS when a row is deleted from the generated region (#859)` | The rot this closes: the heading count was regenerated -- so the gate said in sync -- while the per-test table next to it stayed short, 36 rows against 43 tests. The region is generated wholesale now, so a hand-edited row IS drift, and the gate names it. |
 
-### test/bats/unit/ci_check_commit_attribution_spec.bats (37)
+### test/bats/unit/ci_check_commit_attribution_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -1463,6 +1463,8 @@ fail on the next formatting change for a reason none of them is about.
 | `check_commit_attribution.sh: two offending commits in one range are both listed (base#1989)` | The output has to list every offending commit, not the first one. A check that exited on its first hit would name only one of two offenders, so this pins both shas with their marker labels in one range (base#1989). |
 | `check_commit_attribution.sh: a merge_group range with an offender fails and names the sha (base#1989)` | The merge queue runs the check too, over its own base_sha..head_sha range. A check that walked a range for pull_request alone would give every merge_group run the no-range notice and pass, so a merge_group range that holds an offender must exit 1 and name the sha (base#1989). |
 | `check_commit_attribution.sh: a clean merge_group range passes with the commit count (base#1989)` | A merge_group run walks its range rather than passing on the no-range notice. A clean merge_group range must exit 0 with the walked commit count and no notice, so a check that skipped merge_group cannot pass it (base#1989). |
+| `check_commit_attribution.sh: a range whose middle commit cannot be read fails and says the commits cannot be listed (base#3249)` | - |
+| `check_commit_attribution.sh: a range whose base and head are the same commit passes with a zero count (base#3249)` | - |
 | `check_commit_attribution.sh: a bracketed generated-with footer naming only the model fails like the commit-msg hook (base#1997)` | - |
 | `check_commit_attribution.sh: defines every commit-msg hook marker variable with the same expanded pattern (base#1997)` | - |
 | `check_commit_attribution.sh: every generated-with footer form the commit-msg hook refuses fails for every commit (base#1997)` | - |
@@ -9338,6 +9340,20 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `setup rejects missing option values before changing files or calling docker (#2858)` | - |
 | `just docker setup preserves option boundaries and positional values (#2858)` | - |
 | `setup deploy -y stops before docker when an option takes --dry-run as its value (#2858)` | - |
+
+### test/bats/unit/setup_privileged_empty_spec.bats (9)
+
+| Test | Description |
+|------|-------------|
+| `apply defaults missing privileged to false without warning (#2669)` | - |
+| `apply keeps explicit false without warning (#2669)` | - |
+| `apply inherits true when the stage omits privileged (#2669)` | - |
+| `apply inherits true when the stage clears privileged (#2669)` | - |
+| `set rejects empty security.privileged without changing setup.toml (#2669)` | - |
+| `apply warns once and uses false for empty privileged in English (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Traditional Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Simplified Chinese (#2669)` | - |
+| `apply warns once and uses false for empty privileged in Japanese (#2669)` | - |
 
 ### test/bats/unit/setup_set_comments_spec.bats (17)
 
