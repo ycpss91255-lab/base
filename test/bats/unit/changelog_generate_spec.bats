@@ -914,3 +914,19 @@ ${_before}"
   assert_failure
   assert_output --partial 'no version tag is reachable'
 }
+
+@test "changelog_generate print: names each PR that needs an entry written by hand and says why (base#3279)" {
+  local _text
+  printf -v _text '%701s' ''
+  _pr 2 '修正 x' "$(_section '沒有類型。')"
+  _pr 3 'fix: long' "$(_section "${_text// /字}")"
+  _pr 4 'fix: kept' "$(_section '有條目。')"
+  run --separate-stderr "${GEN}" print v1.0.0-rc2 main
+  assert_success
+  assert_output '### Fixed
+
+- 有條目。 (#4)'
+  [[ "${stderr}" == *'needs an entry written by hand: 2'* ]] || fail "${stderr}"
+  grep -qE '#2 修正 x .*maps to no category' <<< "${stderr}" || fail "${stderr}"
+  grep -qE '#3 fix: long .*701 characters' <<< "${stderr}" || fail "${stderr}"
+}
