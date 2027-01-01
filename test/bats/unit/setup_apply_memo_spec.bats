@@ -197,3 +197,42 @@ abort_apply() {
   assert_success
   assert_output ''
 }
+
+apply_with_memo_mktemp() {
+  run env TMPDIR="$work/tmp" bash -ec '
+    source /source/dist/script/docker/wrapper/setup.sh
+    cd "$1/repo"
+    marker="$1/intercepted"
+    foreign_dir=$2
+    mktemp() {
+      if [[ ${FUNCNAME[1]} == _setup_apply && $# == 1 && $1 == -d && ! -e "$marker" ]]; then
+        touch "$marker"
+        [[ -n "$foreign_dir" ]] || return 0
+        echo "$foreign_dir"
+        return 1
+      fi
+      command mktemp "$@"
+    }
+    _setup_apply --base-path "$PWD" -q
+  ' bash "$work" "$1"
+  [[ -f "$work/intercepted" ]]
+  assert_success
+}
+
+@test "apply preserves an existing .warned when memo mktemp succeeds without output" {
+  printf 'keep\n' > "$work/expected"
+  cp "$work/expected" "$work/repo/.warned"
+  apply_with_memo_mktemp ""
+  [[ -f "$work/repo/.warned" ]]
+  cmp "$work/expected" "$work/repo/.warned"
+}
+
+@test "apply leaves a foreign directory empty when memo mktemp prints its path and fails" {
+  mkdir "$work/foreign"
+  [[ -w "$work/foreign" ]]
+  apply_with_memo_mktemp "$work/foreign"
+  [[ -d "$work/foreign" ]]
+  run find "$work/foreign" -mindepth 1
+  assert_success
+  assert_output ''
+}

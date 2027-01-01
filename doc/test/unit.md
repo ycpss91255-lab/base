@@ -8725,7 +8725,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_apply_memo_spec.bats (10)
+### test/bats/unit/setup_apply_memo_spec.bats (12)
 
 | Test | Description |
 |------|-------------|
@@ -8739,6 +8739,8 @@ rolling tag itself (#697, #1010)
 | `apply cleans memo and warning flag on errexit and preserves status` | - |
 | `apply_memo_env ignores a foreign or empty cleanup path in the generated env` | - |
 | `apply removes only its own memo when TMPDIR contains a space and a quote` | - |
+| `apply preserves an existing .warned when memo mktemp succeeds without output` | - |
+| `apply leaves a foreign directory empty when memo mktemp prints its path and fails` | - |
 
 ### test/bats/unit/setup_cmd_spec.bats (259)
 
