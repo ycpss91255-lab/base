@@ -6924,7 +6924,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (69)
+### test/bats/unit/prune_sh_spec.bats (70)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -7053,6 +7053,7 @@ fallback is present.
 | `worktree prune queries the configured daemon and leaves default daemon images alone (base#1598)` | - |
 | `worktree prune keeps an image in the workspace selected by the pre-prune hook (base#1598)` | - |
 | `prune stops before any cleanup when the pre-prune hook leaves malformed settings (base#1598)` | - |
+| `worktree prune exports settings without letting them add targets or widen its options (base#1598)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 

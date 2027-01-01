@@ -987,3 +987,26 @@ HOOK
   run grep -w prune "${DOCKER_CALLS}"
   assert_output ""
 }
+
+@test "worktree prune exports settings without letting them add targets or widen its options (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree" "${SANDBOX}/script/hooks/post"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  _log_docker_calls
+  unset DOCKER_HOST
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  printf '%s\n' DO_NETWORKS=true DO_VOLUMES=true DO_BUILDER=true DO_ORPHAN_PROJECTS=true \
+    DO_TOOL_TAGS=true UNTIL_OVERRIDE=1s REPO_FILTERS=repo ORIG_ARGV=changed \
+    DOCKER_HOST=unix:///configured.sock >> "${SANDBOX}/.env.generated"
+  cat > "${SANDBOX}/script/hooks/post/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '%s %s\n' "${DOCKER_HOST:-unset}" "$*" > "${TEMP_DIR}/post"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/post/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --images --until 48h --worktree-orphans --repo other -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  run grep -wE 'prune|network' "${DOCKER_CALLS}"
+  assert_output "image prune -f --filter until=48h"
+  run cat "${TEMP_DIR}/post"
+  assert_output "unix:///configured.sock --images --until 48h --worktree-orphans --repo other -y"
+}
