@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (96)
+### test/bats/unit/setup_local_conf_handover_spec.bats (102)
 
 | Test | Description |
 |------|-------------|
@@ -9407,6 +9407,12 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `set --local preserves group modes 0640 and 0664 (base#2853)` | - |
 | `set --local preserves group modes 0640 and 0664 without hard links (base#2853)` | - |
 | `apply names setup.local.toml, not a temporary file, for a missing personal mount (base#2853)` | - |
+| `set --local completes the edit next to an unknown team table (base#2853)` | - |
+| `add --local completes the edit next to an unknown team table (base#2853)` | - |
+| `remove --local completes the edit next to an unknown team table (base#2853)` | - |
+| `set --local completes the edit next to a setup.toml with a syntax error (base#2853)` | - |
+| `remove --local completes the edit next to a setup.toml with a syntax error (base#2853)` | - |
+| `set --local keeps an unusable .setup.conf.local when setup.toml is invalid too (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 

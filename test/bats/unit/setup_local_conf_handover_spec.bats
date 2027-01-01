@@ -1289,3 +1289,52 @@ _assert_mode_kept() {
   assert_failure 1
   _assert_retired_to "${_OLD}.bak"
 }
+
+_team_unreadable() {
+  _old '[resources]' 'shm_size = 777m' '[environment]' 'env_1 = OLD_ONE=one'
+  printf '%s\n' "$1" > "${TEMP_DIR}/setup.toml"
+  shift
+  _ok "$@"
+  refute_output --partial "Could not convert"
+  _team
+  _ok apply
+  _assert_in "OLD_ONE='one'" .env
+}
+
+@test "set --local completes the edit next to an unknown team table (base#2853)" {
+  _team_unreadable '[legacy]' set --local network.ipc shareable
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "add --local completes the edit next to an unknown team table (base#2853)" {
+  _team_unreadable '[legacy]' add --local environment.env NEW_TWO=two
+  _assert_in "NEW_TWO='two'" .env
+}
+
+@test "remove --local completes the edit next to an unknown team table (base#2853)" {
+  _team_unreadable '[legacy]' remove --local resources.shm_size
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
+
+@test "set --local completes the edit next to a setup.toml with a syntax error (base#2853)" {
+  _team_unreadable '[network' set --local network.ipc shareable
+  _assert_in IPC_MODE=shareable .env.generated
+}
+
+@test "remove --local completes the edit next to a setup.toml with a syntax error (base#2853)" {
+  _team_unreadable '[network' remove --local resources.shm_size
+  run grep -F 777m "${TEMP_DIR}/compose.yaml"
+  assert_failure
+}
+
+@test "set --local keeps an unusable .setup.conf.local when setup.toml is invalid too (base#2853)" {
+  _team_error
+  _old '[build]' 'arg_1 = TZ=Asia/Taipei"'
+  _ok set --local resources.shm_size 888m
+  _assert_untouched
+  _team
+  _ok apply
+  _assert_in 888m compose.yaml
+  _assert_untouched
+}
