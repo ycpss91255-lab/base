@@ -4,12 +4,6 @@
 # whether the code of this event is trusted enough for a self-hosted
 # runner, base#2265 (part of base#1586).
 #
-# The rule matches the existing self-hosted-guard: push (a tag push is a
-# push too), workflow_dispatch, a same-repository pull_request and a
-# merge_group proven same-repository are trusted; a fork, an empty head
-# repository and every unlisted event are not. The first stdout line is
-# `trusted=true` or `trusted=false`, and the exit code is always 0.
-#
 # why: A wrong `true` hands a fork's code to a self-hosted runner, and a
 # wrong `false` silently moves every run to the hosted pool. Each row of
 # the issue's table is pinned so neither direction can drift (base#2265).
@@ -19,7 +13,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   load "${BATS_TEST_DIRNAME}/test_helper"
   SELECT="/source/script/ci/select_runner.sh"
-  unset EVENT_NAME HEAD_REPO REPO MERGE_GROUP_SAME_REPO CI_SELF_HOSTED FLEET_STUCK AUTHOR_ASSOCIATION
+  unset EVENT_NAME HEAD_REPO REPO MERGE_GROUP_SAME_REPO MERGE_GROUP_AUTHORS_TRUSTED CI_SELF_HOSTED FLEET_STUCK AUTHOR_ASSOCIATION
 }
 
 # _run_row <event> <head_repo> <repo> <merge_group_same_repo> [author_association]
@@ -71,14 +65,14 @@ _run_row() {
 
 # why: The only case that opens a self-hosted runner on a queue run (base#2265).
 @test "select_runner.sh: a merge_group proven same-repository is trusted (base#2265)" {
-  _run_row merge_group "" o/r true
+  MERGE_GROUP_AUTHORS_TRUSTED=true _run_row merge_group "" o/r true
   assert_success
   assert_equal "${lines[0]}" "trusted=true"
 }
 
 # why: A group holding a fork's pull request must stay on the hosted pool (base#2265).
 @test "select_runner.sh: a merge_group proven not same-repository is not trusted (base#2265)" {
-  _run_row merge_group "" o/r false
+  MERGE_GROUP_AUTHORS_TRUSTED=true _run_row merge_group "" o/r false
   assert_success
   assert_equal "${lines[0]}" "trusted=false"
 }
@@ -373,14 +367,46 @@ _run_stuck() {
   assert_equal "${lines[0]}" "trusted=false"
 }
 
-# why: push、workflow_dispatch 與 merge_group 的行為維持不變，不讀 author_association（base#2501）。
 @test "select_runner.sh: push, workflow_dispatch and a proven merge_group stay trusted with no association (base#2501)" {
   _run_row push "" o/r ""
   assert_equal "${lines[0]}" "trusted=true"
   _run_row workflow_dispatch "" o/r ""
   assert_equal "${lines[0]}" "trusted=true"
-  _run_row merge_group "" o/r true
+  MERGE_GROUP_AUTHORS_TRUSTED=true _run_row merge_group "" o/r true
   assert_equal "${lines[0]}" "trusted=true"
+}
+
+_assert_hosted_merge_group() {
+  assert_success
+  assert_equal "${lines[0]}" "trusted=false"
+  assert_equal "${lines[1]}" 'runs_on=["ubuntu-latest"]'
+  local _cores
+  for _cores in 1 2 4 8 16 32 64 96 all; do
+    assert_line "runs_on_cpu_cores_${_cores}=[\"ubuntu-latest\"]"
+  done
+  assert_line "approval_required=false"
+}
+
+@test "select_runner.sh: a same-repository merge_group with trusted authors selects the cpu fleet and requires no approval (base#2547)" {
+  MERGE_GROUP_AUTHORS_TRUSTED=true _run_row merge_group "" o/r true
+  assert_success
+  assert_equal "${lines[0]}" "trusted=true"
+  assert_equal "${lines[1]}" 'runs_on=["self-hosted","linux","x64","cpu"]'
+  assert_line 'runs_on_cpu_cores_1=["self-hosted","linux","x64","cpu","cpu-cores-1"]'
+  assert_line 'runs_on_cpu_cores_all=["self-hosted","linux","x64","cpu","cpu-cores-all"]'
+  assert_line "approval_required=false"
+}
+
+@test "select_runner.sh: a same-repository merge_group with MERGE_GROUP_AUTHORS_TRUSTED=false selects hosted and requires no approval (base#2547)" {
+  MERGE_GROUP_AUTHORS_TRUSTED=false _run_row merge_group "" o/r true OWNER
+  _assert_hosted_merge_group
+}
+
+@test "select_runner.sh: a same-repository merge_group with unset or empty MERGE_GROUP_AUTHORS_TRUSTED selects hosted and requires no approval (base#2547)" {
+  _run_row merge_group "" o/r true
+  _assert_hosted_merge_group
+  MERGE_GROUP_AUTHORS_TRUSTED="" _run_row merge_group "" o/r true
+  _assert_hosted_merge_group
 }
 
 # why: 外部 PR 預設改跑 GitHub hosted：COLLABORATOR 的 same-repo PR 的 runs_on 與
@@ -411,7 +437,7 @@ _run_stuck() {
   assert_line 'approval_required=false'
   _run_row workflow_dispatch "" o/r ""
   assert_line 'approval_required=false'
-  _run_row merge_group "" o/r true
+  MERGE_GROUP_AUTHORS_TRUSTED=true _run_row merge_group "" o/r true
   assert_line 'approval_required=false'
   _run_row pull_request o/r o/r "" OWNER
   assert_line 'approval_required=false'

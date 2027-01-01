@@ -125,7 +125,10 @@ _gitattributes_install() {
       "file=${_path}"
     return 1
   fi
-  mv -f -- "${_tmp}" "${_path}"
+  if ! mv -f -- "${_tmp}" "${_path}"; then
+    rm -f -- "${_tmp}"
+    return 1
+  fi
 }
 
 
@@ -209,8 +212,13 @@ _sync_gitattributes() {
     # Written straight to its name: there is no earlier content a failed
     # write could damage, and the file takes the mode the umask gives any
     # other new file in the repo.
-    _canonical_gitattributes_block "${_prefix}" > "${_path}"
-    return
+    if ! _canonical_gitattributes_block "${_prefix}" > "${_path}"; then
+      _log_err init gitattributes_sync_failed \
+        "display=could not write the line-ending block to ${_path}" \
+        "file=${_path}"
+      return 1
+    fi
+    return 0
   fi
 
   # Locate the markers by reading the file in-shell: no pipeline whose

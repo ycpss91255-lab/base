@@ -203,10 +203,10 @@ flowchart LR
 | `dockerfile/config-gen/go.mod` | The Go config generator module ([ADR-00000039](doc/adr/00000039-config-generator-in-go.md)) |
 | `.github/workflows/` | Reusable workers + base CI |
 
-Test content is laid out **tool-first** -- `test/<tool>/<category>/`
-for specs (e.g. `test/bats/unit/`) and `test/lint/<tool>/` for linters --
-so adding a tool is a new folder, not a new command surface. The category
-vocabulary is ISTQB-aligned (levels Unit / Integration / System /
+Test specs follow a **tool-first** layout under `test/<tool>/<category>/`
+(e.g. `test/bats/unit/`). Each lint check has a driver at
+`script/test/drivers/<tool>.sh`. Hadolint reads `dist/.hadolint.yaml`.
+Test categories are ISTQB-aligned (levels Unit / Integration / System /
 Acceptance + the Smoke type); see
 [ADR-00000018](doc/adr/00000018-istqb-test-taxonomy.md) and
 [ADR-00000012](doc/adr/00000012-tool-first-test-layout.md) (supersedes the
@@ -310,7 +310,7 @@ longer need any of them, remove them from the repo root (without the last
 `xargs` part it only lists them):
 
 ```bash
-ls -A | grep -E '^(setup\.toml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
+ls -A | grep -E '^(setup\.toml|compose\.yaml|\.setup\.conf(\.local)?|\.env(\.generated|\.local)?)\.bak(\.[0-9]+)?$' | xargs rm -f --
 ```
 
 ### One conf, 15 sections
@@ -441,7 +441,7 @@ when you ask for it by name either — these trigger it:
 
 - **`just base init` / `./.base/dist/script/base/init.sh`** runs it once after the skeleton lands
 - **`just base upgrade` / `./.base/dist/script/base/upgrade.sh`** re-runs it via init.sh
-  after the subtree merge. It refreshes `.env.generated` and `compose.yaml`
+  after the subtree merge. It refreshes `.env.generated` and any `compose.yaml` that needs no backup
   but leaves `.env`, `.env.local` and their backups untouched for rollback.
   The next `apply`, `build` or `run` handles `.env` even without drift.
 - **`just docker build --setup` / `just docker run --setup`** (or `-s`) re-runs it on demand
@@ -450,6 +450,11 @@ when you ask for it by name either — these trigger it:
   a fresh CI clone) — no manual `--setup` needed
 - **Drift**: otherwise, build and run call `setup.sh check-drift` — see
   [Drift detection](#drift-detection)
+
+Before replacing a handwritten or edited `compose.yaml`, setup warns and
+saves it as `compose.yaml.bak` (numbered if needed). Move settings you need
+to `setup.toml`. Upgrade leaves such files for the next apply, build or run.
+Older files without a checksum may also get a backup if lines disappear.
 
 > **Fresh-clone lint coverage (#216)**: `just docker run` on a clone with no
 > image cached locally triggers Compose's auto-build, which only walks
@@ -594,7 +599,7 @@ running it on a repo with a live field deployment. The numbered cycle:
    the named migrations selected by the version range crossed, sync
    `.gitignore` against the canonical entry set, `git rm --cached` any
    tracked-but-now-derived files (`.env.generated`, `compose.yaml`, …), and
-   call `setup.sh apply` to regenerate `.env.generated` + `compose.yaml`
+   call `setup.sh apply` to refresh `.env.generated` and `compose.yaml` unless the latter needs a backup
 4. `sed` rewrites every
    `ycpss91255-lab/base/.github/workflows/<file>@vX.Y.Z` ref in
    `.github/workflows/main.yaml` that directly follows a `uses:` on the same
