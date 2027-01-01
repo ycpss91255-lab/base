@@ -553,3 +553,28 @@ _assert_conflict() {
   _ok apply
   _assert_in 555m compose.yaml
 }
+
+_assert_edit_kept() {
+  assert_success
+  assert_output --partial "${_OLD}"
+  assert_output --partial "${_NEW}"
+  assert_output --partial "in effect"
+  [[ "${output}" =~ [Cc]hang|[Mm]odif|[Ee]dit ]]
+  _assert_kept "${_OLD}"
+  _assert_in 999m "${_OLD}"
+  _assert_in 777m "${_NEW}"
+  _ok apply
+  _assert_in 777m compose.yaml
+}
+
+@test "set --local preserves edits during conversion and explains which file is active (base#2853)" {
+  _old_shm
+  ln() {
+    command ln "$@" || return 1
+    if [[ "${!#}" == "${TEMP_DIR}/${_NEW}" ]]; then
+      _old '[resources]' 'shm_size = 999m'
+    fi
+  }
+  run main set --local network.ipc private --base-path "${TEMP_DIR}"
+  _assert_edit_kept
+}
