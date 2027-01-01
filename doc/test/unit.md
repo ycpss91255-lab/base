@@ -2611,14 +2611,14 @@ PATH answers `go list` and `go test` from canned files here.
 | `coverage.sh: an empty record, a blank-line record and no argument are refused with reason corpus_root_missing before go runs (base#1468)` | A record that exists but is empty, a record holding only a blank line, and no argument at all deliver no root either. Each must stop at the same guard as a missing file, before go runs; a check that only asks whether the file exists passes the first two, and under set -u an unset variable exits without the refusal line (base#1468). Without the guard this listing reads reason=test_failed pkg=m/a. |
 | `coverage.sh: every go test receives the corpus root record as -ldflags=-X (base#1468)` | Validating the record and then dropping it leaves every go test with an empty testcorpus root, which reads as test_failed in the real image. The validated root has to reach each package's go test as one -ldflags -X token (base#1468). The expected token is the record line verbatim. |
 
-### test/bats/unit/config_gen_digest_spec.bats (6)
+### test/bats/unit/config_gen_digest_spec.bats (9)
 
 the shell shim compares ${tag#*:} of `tool_image_derive config_gen` against
 the digest stamped into the test-tools image. The three build paths of that
 image call this script instead of each deriving the digest, so the script
-must print exactly that value, move with the config-gen sources and stay put
-for everything else, and refuse (empty stdout, non-zero) when no digest can
-be derived.
+must print exactly that value, move with production inputs and stay put for
+everything else, and refuse (empty stdout, non-zero) when no digest can be
+derived.
 
 The subtree is a scratch tree so the script runs against a seeded one. The
 config-gen inputs in it are a small FIXED synthetic set, not a copy of the
@@ -2630,11 +2630,14 @@ Unit level (ADR-00000018).
 | Test | Description |
 |------|-------------|
 | `config_gen_digest: prints the 12 hex of config-gen:<digest>, one line, exit 0` | acceptance 1. One line, 12 lowercase hex, exit 0, equal to the digest pinned in WANT_DIGEST for the fixed synthetic tree. |
-| `config_gen_digest: a content edit under dockerfile/config-gen changes the value` | acceptance 2. The digest follows the config-gen sources and nothing else. |
+| `config_gen_digest: a content edit under dockerfile/config-gen changes the value` | acceptance 2. The digest follows production inputs. |
 | `config_gen_digest: a content edit of Dockerfile.config-gen changes the value` | acceptance 2. Dockerfile.config-gen itself is a digest input, so a content edit of it must change the value. |
 | `config_gen_digest: editing Dockerfile.test-tools or a file under script/ leaves the value` | acceptance 2. Dockerfile.test-tools and script/ are not digest inputs, so editing them must leave the value unchanged. |
 | `config_gen_digest: no Dockerfile.config-gen prints nothing, exits non-zero, forwards the refusal` | acceptance 3. No derivable digest: nothing on stdout, non-zero, and the library's refusal reaches stderr unchanged. |
 | `config_gen_digest: an extra testdata file in the live checkout does not move the digest` | base#2104. The spec must not read the live dockerfile/config-gen: a checkout whose dockerfile/ holds an extra testdata file gives the same pinned digest. |
+| `config_gen_digest: production files and near matches still change the digest` | - |
+| `config_gen_digest: an unreadable production file beside testdata and Go tests refuses the digest` | - |
+| `config_gen_digest: adding or editing root and nested testdata and Go tests preserves the digest` | - |
 
 ### test/bats/unit/config_gen_floors_base_spec.bats (3)
 
@@ -4079,7 +4082,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (29)
+### test/bats/unit/env_emit_spec.bats (43)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -4115,6 +4118,20 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
+| `write_env keeps ordinary .env.generated output byte-identical except timestamps (#2960)` | - |
+| `write_env and _load_env round-trip spaces, backticks, command substitution and Chinese without execution (#2960)` | - |
+| `write_env round-trips WS_PATH with quotes, dollar, hash, backslash, tilde and trailing space via _load_env (#2960)` | - |
+| `write_env round-trips custom values with special characters across user and build settings (#2960)` | - |
+| `write_container_env expands double-quoted .env.generated values without extra quotes or escapes (#2960)` | - |
+| `write_env keeps empty values and ordinary punctuation unquoted (#2960)` | - |
+| `write_container_env inserts WS_PATH verbatim when the path holds references, double backslashes or ampersands (#2960)` | - |
+| `write_container_env resolves unquoted mirror references from earlier cache entries` | - |
+| `write_container_env keeps multiline shell values from adding container variables` | - |
+| `write_container_env resolves dotted and hyphenated environment keys` | - |
+| `write_container_env ignores exported shell values when resolving unquoted cache entries` | - |
+| `write_env writes TZ and APT values holding both a reference and a space verbatim` | - |
+| `write_container_env expands unescaped references inside quoted cache values` | - |
+| `write_container_env keeps outer quotes of cache values holding unescaped quotes or backslashes` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -5555,7 +5572,7 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
 
-### test/bats/unit/lib_spec.bats (93)
+### test/bats/unit/lib_spec.bats (94)
 
 | Test | Description |
 |------|-------------|
@@ -5652,6 +5669,7 @@ the hosted hang is established only by its timeout and the log gaps
 | `_print_config_summary conf_missing hint is translated (zh-TW)` | - |
 | `no lib module declares a variable the generated .env already names (base#1177)` | base#1177 put a `GPU_CAPABILITIES` array in the lib tree and measured what that costs: `_lib.sh` loads env_emit.sh and config_summary.sh into ONE process alongside every other module, and `.env` carries a variable of that exact name, so the array shadowed the operator's value and `${GPU_CAPABILITIES:--}` read back `gpu` -- the array's first element -- whatever the configuration said. Nothing failed; the summary just printed a different list. The population is DERIVED from the names env_emit.sh actually writes rather than listed here, because a guard naming today's twenty-four passes forever while the next emitted name is taken by a module variable (base#1089 / base#1090 / base#1214). The probe runs with those names cleared from the environment, so what it finds is what the TREE declares. |
 | `_summary_dump_section groups by the registry, not by the first dot (base#1185)` | base#1185 -- the splitter call the original blast-radius analysis missed; a wrong split here is a wrong SUMMARY, which no exit status reports |
+| `_env_file_value decodes double-quoted and escaped values from .env.generated (#2960)` | - |
 
 ### test/bats/unit/lint_bare_stderr_spec.bats (10)
 
@@ -7377,7 +7395,7 @@ misread, so the name is refused before anything is published.
 | `tag_format.sh: no tag or an empty tag is a usage error` | A missing name must not read as a valid one. |
 | `tag_format.sh: every published tag passes` | The format was chosen to fit every tag already published. If one failed, the rule would refuse a shape that already shipped. |
 
-### test/bats/unit/release_test_tools_yaml_spec.bats (64)
+### test/bats/unit/release_test_tools_yaml_spec.bats (69)
 
 Structural assertions for `.github/workflows/release-test-tools.yaml`. Locks
 the publish surface that downstream Dockerfile.example's `FROM
@@ -7393,7 +7411,7 @@ alone.
 2. **Main push** (P2) -- multi-arch `:main` rolling tag, pulled by
 self-test.yaml's Obtain step to skip from-source rebuilds. Its paths filter
 holds back the merges that change nothing the image is built from, and is
-itself held to the set derived from the Dockerfile's own COPY lines.
+checked against COPY sources and the config-gen digest.
 
 3. **workflow_dispatch** -- no tag set of its own: it resolves by the ref it
 was dispatched from (main takes the `:main` arm, a `v*` tag takes the tag
@@ -7492,6 +7510,11 @@ each moved `:latest`.
 | `release-test-tools.yaml: smoke-arch selects the digest whose content equals matrix.platform (base#1849)` | the job has to test the digest built for ITS platform, and refuse when none matches rather than pull nothing (base#1849). |
 | `release-test-tools.yaml: smoke-arch runs config-gen version and requires a toolchain line (base#1849)` | `config-gen version` is the run check; no `toolchain ` line in its output has to fail the job (base#1849). |
 | `release-test-tools.yaml: smoke-arch compares the ELF machine byte of config-gen with the platform (base#1849)` | the ELF machine byte at offset 18 of the binary inside the image is the architecture the binary was built for: 3e amd64, b7 arm64 (ELF e_machine EM_X86_64 / EM_AARCH64) (base#1849). |
+| `config-gen: production Go embeds cannot depend on excluded files` | - |
+| `config-gen: embeds of production files and embeds in Go tests are accepted` | - |
+| `release-test-tools.yaml: last match wins and unsupported patterns report BUG` | - |
+| `release-test-tools.yaml: every real config-gen file agrees with the digest` | - |
+| `release-test-tools.yaml: publish production inputs and skip root and nested config-gen tests` | - |
 
 ### test/bats/unit/release_version_spec.bats (12)
 
@@ -8738,7 +8761,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (259)
+### test/bats/unit/setup_cmd_spec.bats (263)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -9014,6 +9037,10 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `show tells a dotless spec from a split it could not make (base#1185)` | base#1185 -- the splitter gained a second way to answer non-zero, and `show` was reading both as "this spec names a whole section" |
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
+| `apply writes reloadable WS_PATH and expanded container env for special-character workspace paths (#2960)` | - |
+| `apply recovers from legacy unquoted .env.generated with single quote (#2960)` | - |
+| `apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)` | - |
+| `apply keeps spaced, backtick, command-sub and Chinese workspace paths without running them (#2960)` | - |
 
 ### test/bats/unit/setup_compose_handover_spec.bats (32)
 
@@ -10136,7 +10163,7 @@ live `dist/` passes today.
 | `_run_stale_setup_conf: EXEMPTS the INI dotfile spelling inside an allow region (base#1251)` | the widened spellings take the SAME region-delimited opt-out, not a per-file exclusion -- which is what lets the three migration libs name the old paths (that is their job) while a NEW stale reference elsewhere in those same files is still caught. |
 | `_run_stale_setup_conf: does NOT exempt the rename table's own file implicitly (base#1251)` | the lint reads its population from a file inside the tree it scans, whose rows spell out the retired paths -- so that file is a hit like any other, and it opts out by the same bracketed region rather than by the driver special-casing it. An implicit self-exemption would be a file-level exclusion by another name, and it would hide a NEW stale read added to the migration lib that owns the table. |
 
-### test/bats/unit/stop_sh_spec.bats (45)
+### test/bats/unit/stop_sh_spec.bats (48)
 
 Unit tests for `stop.sh` argument parsing, the single-project teardown, and
 i18n. `docker ps -a` output is PATH-shimmed via `${DOCKER_PS_A_FILE}` so
@@ -10203,8 +10230,46 @@ runs).
 | `stop.sh treats a path that became a file as gone (base#1550)` | - |
 | `stop.sh prints a command that works when the other checkout has no justfile (base#1550)` | - |
 | `stop.sh refuses extra arguments it cannot apply to its own containers only (base#1550)` | - |
+| `stop.sh refuses -- -v when another checkout shares the project (base#2573)` | - |
+| `stop.sh forwards -v --prune -- --help directly to compose on a shared project and preserves exit code (base#2573)` | - |
+| `stop.sh calls only compose for forwarded help on a shared project (base#2573)` | - |
 | `stop.sh removes every container of its own, however its path was reached, and spares the other (base#1550)` | - |
 | `stop.sh handles unquoted group names and rejects unparseable env lines without executing commands (#2958)` | - |
+
+### test/bats/unit/stop_spec.bats (30)
+
+| Test | Description |
+|------|-------------|
+| `test_stop_separator_lang` | - |
+| `test_stop_separator_chdir` | - |
+| `test_stop_separator_verbose` | - |
+| `test_stop_separator_dry_run` | - |
+| `test_stop_separator_dry_run_after_option` | - |
+| `stop forwards --dry-run=true after -- and previews the entire stop (base#2573)` | - |
+| `stop forwards --dry-run=false after -- and runs hooks, prune and reclaim (base#2573)` | - |
+| `stop forwards --help after -- without hooks or cleanup (base#2573)` | - |
+| `stop forwards -h after -- without hooks or cleanup (base#2573)` | - |
+| `stop forwards --help after another option behind -- without hooks or cleanup (base#2573)` | - |
+| `stop propagates compose failure for forwarded help without hooks or cleanup (base#2573)` | - |
+| `test_stop_without_separator` | - |
+| `test_stop_help_separator_volumes` | - |
+| `stop skips hooks and cleanup for forwarded truthy --help values and short-flag clusters (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --help values and non-help options (base#2573)` | - |
+| `stop runs normal flow when forwarded --help or -h is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop previews the entire stop for forwarded truthy --dry-run values (base#2573)` | - |
+| `stop runs normal flow for forwarded falsy --dry-run values and preserves wrapper --dry-run (base#2573)` | - |
+| `stop runs normal flow when forwarded --dry-run is overridden, an option value, or after second -- (base#2573)` | - |
+| `stop propagates compose failure without hooks or cleanup for invalid forwarded boolean values (base#2573)` | - |
+| `stop skips hooks and cleanup for forwarded -h=true (base#2573)` | - |
+| `stop runs normal flow when forwarded -h is overridden by --help=false (base#2573)` | - |
+| `stop runs normal flow when a short-flag cluster ending in -t takes -h as its value (base#2573)` | - |
+| `stop runs normal flow for forwarded -h=false alone or in a short-flag cluster (base#2573)` | - |
+| `stop skips hooks and cleanup for forwarded -h after an override, an attached value or a service name (base#2573)` | - |
+| `stop skips hooks and cleanup when any forwarded boolean value is invalid (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune --dry-run (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=true from .env.generated during --prune (base#2573)` | - |
+| `stop ignores COMPOSE_ONLY=false from .env.generated for forwarded --help (base#2573)` | - |
+| `stop preserves exported COMPOSE_ONLY and leaves it unset when absent for hooks and compose down (base#2573)` | - |
 
 ### test/bats/unit/suite_prereq_spec.bats (26)
 
@@ -10941,7 +11006,7 @@ handing the extractor exactly them.
 | `tool-image: the build-failed display passes the status and the builder output to the callback (base#2626)` | - |
 | `tool-image: a failed build reports the image, path, status and one-line builder output (base#2626)` | - |
 
-### test/bats/unit/tool_image_spec.bats (15)
+### test/bats/unit/tool_image_spec.bats (16)
 
 the TOML bridge provisions its image from the shipped Dockerfile under a
 content-digest tag; the config generator needs the same, with a build
@@ -10969,6 +11034,7 @@ docker is a mock that records its argv. Unit level (ADR-00000018).
 | `tool-image: a failed build whose image is still absent stays <ns>_build_failed` | the re-inspect must not turn every failure into success: when the image is still absent after the failed build the refusal is the unchanged <ns>_build_failed with status 1 (base#2320). |
 | `tool-image: a missing Dockerfile refuses as <ns>_unprovisionable` | the event id is built from the ns, so every tool refuses under its own name, with the shim's display text and the missing path. |
 | `tool-image: the bridge with TOML_BRIDGE_IMAGE= derives and inspects` | TOML_BRIDGE_IMAGE set but empty counts as unset, as it does today: the bridge derives and inspects. Pinned here because the bridge now reaches the override through the helper. |
+| `tool-image: toml_bridge includes copied testdata and Go tests in its tag` | - |
 | `tool-image: the toml_bridge wrapper and tool_image_derive toml_bridge agree` | the bridge's functions are wrappers over the helper, so the bridge and the helper name the same tag. |
 | `tool-image: memo variable _ns receives the derived tag and memoises (#1475)` | - |
 | `tool-image: memo variable _override receives the derived tag and memoises (#1475)` | - |

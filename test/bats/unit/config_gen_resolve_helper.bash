@@ -22,6 +22,9 @@ _seed_cg_subtree() {
   cp -a "${ROOT}/dist/script/docker/lib" "${SUB}/dist/script/docker/lib"
   cp -a "${ROOT}/dockerfile/Dockerfile.config-gen" "${SUB}/dockerfile/"
   cp -a "${ROOT}/dockerfile/config-gen" "${SUB}/dockerfile/config-gen"
+  find "${SUB}/dockerfile/config-gen" \
+    \( -type d -name testdata -o -type f -name '*_test.go' \) \
+    -prune -exec rm -rf -- {} +
   cp -a "${ROOT}/dockerfile/Dockerfile.toml-bridge" "${SUB}/dockerfile/"
   cp -a "${ROOT}/dockerfile/toml_bridge.py" "${SUB}/dockerfile/"
   printf 'v0.0.0-test\n' > "${SUB}/.version"
