@@ -1237,3 +1237,30 @@ EOF
   assert [ ! -e "${_s2}" ]
   assert [ -L "${_r2}/log/setup/latest.log" ]
 }
+
+@test "transcript: a wrapper_transcript_dir line inside another key's multi-line string is not the setting (#3031)" {
+  local _r1="${TMP_DIR}/ml_shared" _r2="${TMP_DIR}/ml_local" _r3="${TMP_DIR}/ml_real"
+  mkdir -p "${_r1}" "${_r2}" "${_r3}"
+  printf '%s\n' '[lifecycle]' 'watchdog_check = """' 'true' \
+    'wrapper_transcript_dir = "elsewhere"' '"""' > "${_r1}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r1}" build 0
+  assert_success
+  refute_output --partial "WARN"
+  assert [ ! -e "${_r1}/elsewhere" ]
+  assert [ -L "${_r1}/log/build/latest.log" ]
+  printf '%s\n' '[lifecycle]' "watchdog_check = '''" 'true' \
+    'wrapper_transcript_dir = "elsewhere"' "'''" > "${_r2}/setup.local.toml"
+  LOG_FORMAT=text _run_setup_help_in "${_r2}"
+  assert_success
+  refute_output --partial "WARN"
+  assert [ ! -e "${_r2}/elsewhere" ]
+  assert [ -L "${_r2}/log/setup/latest.log" ]
+  printf '%s\n' '[logging]' 'wrapper_transcript_dir = "real_logs"' \
+    '[lifecycle]' 'watchdog_check = """' 'true' \
+    'wrapper_transcript_dir = "elsewhere"' '"""' > "${_r3}/setup.toml"
+  LOG_FORMAT=text _run_transcript_script "${_r3}" build 0
+  assert_success
+  refute_output --partial "WARN"
+  assert [ ! -e "${_r3}/elsewhere" ]
+  assert [ -L "${_r3}/real_logs/build/latest.log" ]
+}

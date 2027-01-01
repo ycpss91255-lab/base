@@ -10567,7 +10567,7 @@ does NOT match
 | `transcript.lnav-format.json: every declared sample line matches the pattern (#609)` | - |
 | `log.lnav-format.json (JSON) still coexists unchanged (#609)` | - |
 
-### test/bats/unit/transcript_spec.bats (62)
+### test/bats/unit/transcript_spec.bats (63)
 
 Wrapper transcript capture (#606) + interactive orchestration capture
 (#608): tees a verb's combined output to `log/<verb>/<ts>-<traceid8>.log`
@@ -10683,6 +10683,7 @@ call begin + detach
 | `transcript: non-string wrapper_transcript_dir warns, falls back to default dir, and preserves exit code (#3031)` | - |
 | `transcript: whitespace-only or newline-only wrapper_transcript_dir warns and falls back while empty does not warn (#3031)` | - |
 | `transcript: an invalid higher-priority wrapper_transcript_dir falls back to the default dir, not to a lower-priority value (#3031)` | - |
+| `transcript: a wrapper_transcript_dir line inside another key's multi-line string is not the setting (#3031)` | - |
 
 ### test/bats/unit/triage_label_yaml_spec.bats (16)
 
