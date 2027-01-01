@@ -15,6 +15,7 @@ default:
 # just githooks install -> point this repo's core.hooksPath at .githooks
 # (local config only). Pass --force to accept that active hooks in
 # .git/hooks stop running.
+[doc('Configure this checkout to use the hooks in .githooks')]
 install *args:
     ./script/githooks/install.sh "$@"
 

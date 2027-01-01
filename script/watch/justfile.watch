@@ -24,12 +24,14 @@ set working-directory := '../..'
 # the report. Exit 0 = everything current, 10 = at least one pin drifted,
 # 1 = a source could not be reached (which is a FAILURE, never a clean
 # run: an unreachable upstream must not read as up to date).
+[doc('Compare pinned versions with upstream releases')]
 default:
     ./script/watch/check.sh
 
 # just watch pins -> the derived pin table, TSV, no network. One record
 # per `tool-pin:` marker in the scanned trees. There is no roster: this IS
 # the list, read back out of the files that declare each version.
+[doc('List all pins and their current versions without network access')]
 pins:
     ./script/watch/pins.sh --list
 
@@ -37,6 +39,7 @@ pins:
 # keeps the test-tools image and the CI `just` install on ONE number:
 # self-test.yaml reads `just` out of the Dockerfile rather than repeating
 # it, so bumping the pin moves both.
+[doc('Print the current version of a named pin')]
 value name:
     ./script/watch/pins.sh --value '{{name}}'
 
@@ -44,6 +47,7 @@ value name:
 # site, verifying the file reads back as the new version. This is the ONE
 # edit the scheduled workflow makes before it opens a PR; running it by
 # hand produces the identical diff.
+[doc('Update a pin at its declaration and verify the new version')]
 bump name version:
     ./script/watch/pins.sh --set '{{name}}' '{{version}}'
 
@@ -51,5 +55,6 @@ bump name version:
 # that no marker claims. The read-only twin of the `pin-coverage` lint
 # (`just test lint --pin-coverage`), which fails the build on a non-empty
 # answer.
+[doc('List version declarations without a tool-pin marker')]
 uncovered:
     ./script/watch/pins.sh --uncovered
