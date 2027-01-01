@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **888 tests**.
+Integration specs under `test/bats/integration/`: **890 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1516,7 +1516,7 @@ the unit `tui_spec`.
 | `a successful resync still stages the smoke-tree rename (base#1160)` | base#1160 -- dropping the stager must not drop the rename from the consumer's commit, which is strictly worse than the defect |
 | `a failed resync leaves what the consumer had already staged alone (base#1160)` | base#1160 -- the rule _init_restore_index already held, pinned so the change above cannot quietly take it away |
 
-### test/bats/integration/init_user_files_spec.bats (15)
+### test/bats/integration/init_user_files_spec.bats (17)
 
 | Test | Description |
 |------|-------------|
@@ -1535,6 +1535,8 @@ the unit `tui_spec`.
 | `without a root Dockerfile init keeps the contents and modes of all nine project files (base#1737)` | - |
 | `without a root Dockerfile init keeps symlinked project files and what they point to (base#1737)` | - |
 | `without a root Dockerfile init keeps dangling project symlinks and creates no target (base#1737)` | - |
+| `without a root Dockerfile init keeps the project files present and creates only the missing ones (base#1737)` | - |
+| `a generated TEST.md counts the tests in the owner's own smoke spec (base#1737)` | - |
 
 ### test/bats/integration/just_runner_version_spec.bats (1)
 

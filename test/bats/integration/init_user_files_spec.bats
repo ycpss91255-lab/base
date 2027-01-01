@@ -424,3 +424,45 @@ _link_seeded_paths_to() {
     assert_success
   done
 }
+
+_assert_only_missing_created() {
+  local _kept="$1" _missing _want_kept _want_missing
+  _missing="$(_seeded_paths | grep -vxFf <(printf '%s\n' "${_kept}"))"
+  CONSUMER="${BATS_TEST_TMPDIR}/empty/consumer"
+  _want_missing="$(_describe_paths <<<"${_missing}")"
+  _seed_consumer_without_root_dockerfile "$2"
+  _plant_seeded_files <<<"${_kept}"
+  _want_kept="$(_describe_paths <<<"${_kept}")"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  assert_equal "$(_describe_paths <<<"${_kept}")" "${_want_kept}"
+  assert_equal "$(_describe_paths <<<"${_missing}")" "${_want_missing}"
+}
+
+@test "without a root Dockerfile init keeps the project files present and creates only the missing ones (base#1737)" {
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/empty"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  local _first
+  _first="$(printf '%s\n' README.md doc/README.zh-CN.md \
+    doc/changelog/CHANGELOG.md .github/workflows/main.yaml)"
+  _assert_only_missing_created "${_first}" "${BATS_TEST_TMPDIR}/first"
+  _assert_only_missing_created \
+    "$(_seeded_paths | grep -vxFf <(printf '%s\n' "${_first}"))" \
+    "${BATS_TEST_TMPDIR}/second"
+}
+
+@test "a generated TEST.md counts the tests in the owner's own smoke spec (base#1737)" {
+  local _spec="test/bats/smoke/shared/consumer_env.bats"
+  _seed_consumer_without_root_dockerfile "${BATS_TEST_TMPDIR}/counted"
+  mkdir -p "${CONSUMER}/test/bats/smoke/shared"
+  printf '@test "%s" { true; }\n' one two three > "${CONSUMER}/${_spec}"
+  cd "${CONSUMER}"
+  run bash "${INIT}"
+  assert_success
+  run cat doc/test/TEST.md
+  assert_output --partial "**3 tests** total"
+  assert_line "### ${_spec} (3)"
+}
