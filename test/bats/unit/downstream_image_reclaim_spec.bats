@@ -49,3 +49,58 @@ teardown() {
   run grep -rlF -- "${WS}/rec" "${HOME}/.local/state"
   assert_success
 }
+
+@test "prune --orphan-projects keeps an image whose checkout sat on another mount point (base#1598)" {
+  FAKE_MOUNT="${WS}" _gone_image unmounted
+  _prune
+  _assert_removed
+  export FAKE_MOUNT="${WS}"
+  _prune
+  _assert_removed "${REF}"
+}
+
+@test "prune --orphan-projects keeps an image whose checkout sat on another filesystem (base#1598)" {
+  FAKE_FSID=0ddba11 _gone_image otherdisk
+  _prune
+  _assert_removed
+  export FAKE_FSID=0ddba11
+  _prune
+  _assert_removed "${REF}"
+}
+
+@test "prune --orphan-projects keeps an image whose parent directory it may not enter (base#1598)" {
+  mkdir -p "${WS}/private"
+  _gone_image private/deep
+  local -a _cmd=(bash "${RUNNER}/prune.sh" --orphan-projects)
+  if [[ "$(id -u)" -eq 0 ]]; then
+    chown -R nobody "${TEMP_DIR}"
+    _cmd=(su -s /bin/bash nobody -c "bash '${RUNNER}/prune.sh' --orphan-projects")
+  fi
+  chmod 000 "${WS}/private"
+  run "${_cmd[@]}"
+  chmod 700 "${WS}/private"
+  _assert_removed
+  run "${_cmd[@]}"
+  _assert_removed "${REF}"
+}
+
+@test "prune --orphan-projects keeps an image whose checkout has no record (base#1598)" {
+  local _path="${WS}/unrecorded"
+  _image "alice/isaac-unrecorded-$(_hash8 "${_path}"):devel" "${_path}"
+  _prune
+  assert_success
+  _assert_removed
+  refute_output --partial "isaac-unrecorded"
+}
+
+@test "prune --orphan-projects keeps an image whose record is damaged (base#1598)" {
+  local _junk _f
+  _gone_image damaged
+  for _junk in '' 'garbage'; do
+    while IFS= read -r _f; do
+      printf '%s' "${_junk}" > "${_f}"
+    done < <(find "${XDG_STATE_HOME}" -type f)
+    _prune
+    _assert_removed
+  done
+}
