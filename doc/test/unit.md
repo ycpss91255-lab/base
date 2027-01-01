@@ -12695,6 +12695,85 @@ wrong reason.
 | `workspace slot: after a refused remove by value of slot 1, apply keeps the workspace (base#1233)` | - |
 | `workspace slot: a later mount at the default workspace target does not become the workspace (base#1233)` | - |
 
+### test/bats/unit/wrapper_env_clash_children_spec.bats (19)
+
+| Test | Description |
+|------|-------------|
+| `build.sh exports NO_CACHE with spaces intact to Compose (#3140)` | - |
+| `build.sh expands later assignments using the empty NO_CACHE setting (#3140)` | - |
+| `build.sh test passes TARGET=devel to the pre hook and builds test (#3140)` | - |
+| `build.sh -v keeps BUILDKIT_PROGRESS=plain exported to Compose (#3140)` | - |
+| `every Compose call of build, run, exec and stop gets DRY_RUN with its space and backslash (#3140)` | - |
+| `hooks started after .env.generated is loaded get its DRY_RUN in every wrapper (#3140)` | - |
+| `build.sh stops on pre hook exit 42 in a project path containing = (#3140)` | - |
+| `build.sh test overrides BUILDKIT_PROGRESS=quiet with plain for Compose (#3140)` | - |
+| `run.sh --build passes TARGET=devel to build.sh test (#3140)` | - |
+| `run.sh passes TARGET=devel to build.sh when the image is missing (#3140)` | - |
+| `build.sh passes the FILE_PATH setting to the pre hook in a project path containing = (#3140)` | - |
+| `build.sh passes NO_CACHE=release to the caller-exported docker function for Compose (#3140)` | - |
+| `build.sh propagates a failed pipeline in the caller-exported docker function (#3140)` | - |
+| `build.sh runs a pre hook using Bash arrays without a shebang (#3140)` | - |
+| `build.sh passes build args named _child_key, _child_args and _le_wrapper to Compose next to TARGET (#3140)` | - |
+| `build.sh passes an empty TARGET setting to Compose and builds devel (#3140)` | - |
+| `build.sh passes a TARGET setting written with export to Compose and builds devel (#3140)` | - |
+| `build.sh passes the last of two TARGET settings to Compose and builds devel (#3140)` | - |
+| `stop.sh preserves caller _wrapper_child_env for the pre hook without .env.generated (#3140)` | - |
+
+### test/bats/unit/wrapper_env_clash_dry_run_spec.bats (7)
+
+| Test | Description |
+|------|-------------|
+| `build.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `run.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `run.sh -d --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `exec.sh --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `stop.sh --prune --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `prune.sh -y --dry-run changes nothing when .env.generated has DRY_RUN=false (#3140)` | - |
+| `prune.sh --dry-run changes nothing when .env.generated has DRY_RUN=false and ASSUME_YES=true (#3140)` | - |
+
+### test/bats/unit/wrapper_env_clash_options_spec.bats (27)
+
+| Test | Description |
+|------|-------------|
+| `prune.sh still asks before removing images when .env.generated has ASSUME_YES=true (#3140)` | - |
+| `prune.sh -y does not ask when .env.generated has ASSUME_YES=false (#3140)` | - |
+| `prune.sh keeps its own owner when .env.generated has OWNER_OVERRIDE (#3140)` | - |
+| `stop.sh does not prune when .env.generated has DO_PRUNE=true (#3140)` | - |
+| `stop.sh --prune prunes when .env.generated has DO_PRUNE=false (#3140)` | - |
+| `stop.sh passes no extra down arguments when .env.generated has PASSTHROUGH (#3140)` | - |
+| `stop.sh does not list containers when .env.generated has VERBOSE=true (#3140)` | - |
+| `build.sh builds the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `run.sh runs the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `exec.sh enters the requested target when .env.generated has TARGET=devel (#3140)` | - |
+| `build.sh, run.sh and exec.sh keep the default target when .env.generated has TARGET=runtime (#3140)` | - |
+| `build.sh uses the cache when .env.generated has NO_CACHE=true (#3140)` | - |
+| `build.sh --no-cache skips the cache when .env.generated has NO_CACHE=false (#3140)` | - |
+| `build.sh removes the replaced image when .env.generated has NO_PRUNE=true (#3140)` | - |
+| `build.sh --no-prune keeps the replaced image when .env.generated has NO_PRUNE=false (#3140)` | - |
+| `build.sh keeps the test-tools image when .env.generated has CLEAN_TOOLS=true (#3140)` | - |
+| `build.sh --clean-tools removes the test-tools image when .env.generated has CLEAN_TOOLS=false (#3140)` | - |
+| `run.sh -d stays in the background when .env.generated has DETACH=false (#3140)` | - |
+| `run.sh stays in the foreground when .env.generated has DETACH=true (#3140)` | - |
+| `run.sh removes the container on exit when .env.generated has NO_RM=true (#3140)` | - |
+| `run.sh --no-rm keeps the container when .env.generated has NO_RM=false (#3140)` | - |
+| `run.sh runs build.sh test only when --build is given, whatever PRE_BUILD .env.generated has (#3140)` | - |
+| `run.sh opens bash when .env.generated has CMD_ARGS (#3140)` | - |
+| `every wrapper keeps the -C directory when .env.generated has FILE_PATH (#3140)` | - |
+| `exec.sh --lang keeps the requested language when .env.generated has _LANG (#3140)` | - |
+| `docker compose sees the configured value over the caller's for names the wrappers use (#3140)` | - |
+| `values the wrappers read from .env.generated win over the caller's environment (#3140)` | - |
+
+### test/bats/unit/wrapper_env_clash_real_run_spec.bats (6)
+
+| Test | Description |
+|------|-------------|
+| `build.sh without --dry-run builds when .env.generated has DRY_RUN=true (#3140)` | - |
+| `run.sh without --dry-run runs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `run.sh -d without --dry-run runs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `exec.sh without --dry-run execs when .env.generated has DRY_RUN=true (#3140)` | - |
+| `stop.sh --prune without --dry-run stops and prunes when .env.generated has DRY_RUN=true (#3140)` | - |
+| `prune.sh -y without --dry-run removes images when .env.generated has DRY_RUN=true (#3140)` | - |
+
 ### test/bats/unit/wrapper_lib_lookup_spec.bats (5)
 
 Locks how the wrappers locate `_lib.sh` (#282): `--help` paths source it

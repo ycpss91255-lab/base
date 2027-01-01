@@ -63,7 +63,11 @@ __hook_run() {
       "display=${_hook} exists but is not executable; chmod +x to enable"
     return 1
   fi
-  "${_hook}" "$@"
+  if declare -F _with_wrapper_env >/dev/null; then
+    _with_wrapper_env "${_hook}" "$@"
+  else
+    "${_hook}" "$@"
+  fi
 }
 
 # _run_pre_hook <wrapper> "$@"

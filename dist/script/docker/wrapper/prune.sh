@@ -457,7 +457,7 @@ _ensure_env_loaded() {
     return 0
   fi
   _PRUNE_ENV_LOADED=1
-  _load_env_optional "${FILE_PATH}/.env.generated"
+  _load_env_optional "${FILE_PATH}/.env.generated" "${1-}"
 }
 
 # _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
@@ -466,7 +466,7 @@ _ensure_env_loaded() {
 # subsequent _resolve_owner call inherits DOCKER_HUB_USER even when
 # --workspace bypassed the WS_PATH lookup.
 _resolve_workspace() {
-  _ensure_env_loaded
+  _ensure_env_loaded "$@"
   if [[ -n "${WORKSPACE_OVERRIDE:-}" ]]; then
     _RESOLVED_WORKSPACE="${WORKSPACE_OVERRIDE}"
     return 0
@@ -523,7 +523,7 @@ _matches_repo_filter() {
 # and other-user images are skipped. See plan for the algorithm.
 _run_worktree_orphans_prune() {
   local _RESOLVED_WORKSPACE _RESOLVED_OWNER
-  _resolve_workspace
+  _resolve_workspace "$@"
   _resolve_owner
   local _worktree_root="${_RESOLVED_WORKSPACE%/}/worktree"
 
@@ -831,7 +831,7 @@ main() {
   fi
 
   if [[ "${DO_WORKTREE_ORPHANS}" == true ]]; then
-    _run_worktree_orphans_prune
+    _run_worktree_orphans_prune "$(local -p)"
   fi
 
   # The scoped reclaim (lib/project_reclaim.sh). No prompt and no -y gate,
