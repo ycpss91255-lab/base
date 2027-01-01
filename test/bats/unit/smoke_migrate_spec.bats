@@ -879,3 +879,12 @@ _check_smoke_move() {
     _check_smoke_move "$_line"$'\nCOPY test/smoke/b.bats /b\nEOF\n' "$_line"$'\nCOPY test/bats/smoke/shared/b.bats /b\nEOF\n'
   done
 }
+
+@test "smoke tree guards escaped JSON sources only for new repo copies (#3129)" {
+  local _copy=$'COPY \\\n# note\n  test/smoke/a.bats /a\n' _new=$'COPY \\\n# note\n  test/bats/smoke/shared/a.bats /a\n'
+  local _ref='COPY ["test/\u0073moke/a.bats","/a"]'$'\n'
+  local _dest='COPY ["payload","/t\u0065st"]'$'\n'
+  _check_smoke_move "$_copy$_dest" "$_new$_dest"
+  _check_smoke_move $'COPY test/smoke/a.bats /a\n'"$_ref" $'COPY test/bats/smoke/shared/a.bats /a\n'"$_ref"
+  _check_smoke_move "$_copy$_ref" "$_copy$_ref" decline
+}

@@ -5074,3 +5074,12 @@ _check_local_aliases() {
     _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\nEOF\n' "$_line"$'\nCOPY @new/shared/b.bats /b\nEOF\n'
   done
 }
+
+@test "smoke COPY guards escaped JSON sources only for new repo copies (#3129)" {
+  local _copy=$'COPY \\\n# note\n  @old/a.bats /a\n' _new=$'COPY \\\n# note\n  @new/shared/a.bats /a\n'
+  local _ref='COPY ["test/\u0073moke/a.bats","/a"]'$'\n'
+  local _dest='COPY ["payload","/t\u0065st"]'$'\n'
+  _check_smoke_copy "$_copy$_dest" "$_new$_dest"
+  _check_smoke_copy $'COPY @old/a.bats /a\n'"$_ref" $'COPY @new/shared/a.bats /a\n'"$_ref"
+  _check_smoke_copy "$_copy$_ref" "$_new$_ref" protect
+}
