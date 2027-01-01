@@ -4559,3 +4559,8 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY payload @old/a.bats\\\n.old\n'
   _check_smoke_copy $'COPY --fr\\\nom=other @old/a.bats /out/\n'
 }
+
+@test "smoke COPY requires uppercase COPY to trigger migration (#3129)" {
+  _check_smoke_copy $'copy @old/a.bats /a\n'
+  _check_smoke_copy $'COPY @old/b.bats /b\ncopy @old/a.bats /a\n' $'COPY @new/shared/b.bats /b\ncopy @new/shared/a.bats /a\n'
+}

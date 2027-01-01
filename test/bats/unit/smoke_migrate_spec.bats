@@ -385,3 +385,9 @@ _check_smoke_move() {
 @test "smoke tree joins split arguments before matching (#3129)" {
   _check_smoke_move $'COPY test/smoke/a.bats\\\n.old /out/\n' $'COPY test/smoke/a.bats\\\n.old /out/\n' mixed
 }
+
+@test "smoke tree requires uppercase COPY to trigger migration (#3129)" {
+  _check_smoke_move $'copy test/smoke/a.bats /a\n' $'copy test/smoke/a.bats /a\n' decline
+  _check_smoke_move $'copy test/smoke/a.bats /a\nCOPY ["test/smoke/a.bats", "/b"]\n' $'copy test/smoke/a.bats /a\nCOPY ["test/smoke/a.bats", "/b"]\n' decline
+  _check_smoke_move $'COPY test/smoke/b.bats /b\ncopy test/smoke/a.bats /a\n' $'COPY test/bats/smoke/shared/b.bats /b\ncopy test/bats/smoke/shared/a.bats /a\n'
+}
