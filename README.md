@@ -14,8 +14,14 @@ Shared template for Docker container repos in the [ycpss91255-lab](https://githu
 
 ---
 
+## Start here
+
+- Using base in your own Docker repo? Follow the [TL;DR](#tldr) to add the `.base` subtree.
+- Changing base itself? Start with the [contributor guide](doc/guide/contributing.md) to enable Git hooks after cloning.
+
 ## Table of Contents
 
+- [Start here](#start-here)
 - [TL;DR](#tldr)
 - [Prerequisites](#prerequisites)
 - [Overview](#overview)
@@ -29,6 +35,8 @@ Shared template for Docker container repos in the [ycpss91255-lab](https://githu
 ---
 
 ## TL;DR
+
+Run these steps in your downstream Docker repo.
 
 ```bash
 # New repo from scratch: first commit + subtree + one-time bootstrap
@@ -799,38 +807,7 @@ archives differ from a downstream release's are in
 
 ## Development and tests
 
-From the base checkout (`script/test/justfile.test`):
-
-```bash
-just test               # every linter + Bats (no kcov), via docker compose
-just test lint          # every linter the lint phase runs
-just test lint --shellcheck   # narrow to one linter (--hadolint, --readme-sync, ...)
-just test coverage      # the Bats suite under kcov; no lint phase
-just test coverage-local      # the same kcov run, local in-job mode
-just test go            # Go config-gen: build, lint, test, coverage floors, mutation
-just test system        # opt-in System level (host docker)
-just test acceptance    # Acceptance level: a real scaffolded consumer
-just test smoke         # the shipped smoke specs
-just release coverage-badge   # re-render doc/badge/coverage.svg from coverage/
-just githooks install   # turn on the tracked git hooks in .githooks/ (this repo only)
-just githooks check     # verify the hooks are active (exit 0 when they are)
-```
-
-Run `just githooks install` once per clone. Before every push, the
-`pre-push` hook then refuses a tag not named `vX.Y.Z` or `vX.Y.Z-rcN` and
-runs the `workflow-run-name` lint, with no Docker; CI runs the same checks
-and stays the real gate.
-The `commit-msg` hook rejects commit messages containing AI attribution markers.
-
-The coverage badge is the kcov line rate of the Bash sources under the Bats
-suite, measured once per release; Go packages are gated by per-package
-floors (`just test go`). See
-[ADR-00000008](doc/adr/00000008-coverage-sharded-pr-gate.md) for how the
-figure is measured, [TEST.md](doc/test/TEST.md) for the test index
-(per-category catalogs: [unit](doc/test/unit.md) /
-[integration](doc/test/integration.md) / [system](doc/test/system.md) /
-[acceptance](doc/test/acceptance.md) / [smoke](doc/test/smoke.md)), and
-`script/test/justfile.test` for every recipe.
+See the [contributor guide](doc/guide/contributing.md) for Git hooks, tests, coverage and pull requests.
 
 ## Directory Structure
 

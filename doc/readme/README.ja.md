@@ -15,9 +15,16 @@
 
 ---
 
-<!-- sync: table-of-contents 9cc5123f8582 0aa4ab9fc803 -->
+<!-- sync: start-here bfcabdb333b1 035f24696c7a -->
+## はじめに
+
+- 自分の Docker リポジトリで base を使う方は、[TL;DR](#tldr) に沿って `.base` を subtree として追加してください。
+- base 自体を開発する方は、クローン後に[開発者ガイド](../guide/contributing.md)に沿って Git フックを有効にしてください。
+
+<!-- sync: table-of-contents e908613a1c91 840b8be8d34b -->
 ## 目次
 
+- [はじめに](#はじめに)
 - [TL;DR](#tldr)
 - [前提条件](#前提条件)
 - [概要](#概要)
@@ -30,8 +37,10 @@
 
 ---
 
-<!-- sync: tldr bd7bd82eb318 9531d75ba0d2 -->
+<!-- sync: tldr 047422e8dd5a 4707e1265848 -->
 ## TL;DR
+
+以下は下流の Docker リポジトリで実行する手順です。
 
 ```bash
 # ゼロからの新規 repo：初回コミット + subtree + 初回ブートストラップ
@@ -816,40 +825,10 @@ jobs:
 複数バリアントの呼び出し例、base のリリースの source archive が下流のリリースと
 どう違うかは [publish-worker.md](../guide/publish-worker.md) を参照。
 
-<!-- sync: development-and-tests 549910696633 40b03e3d0e1a -->
+<!-- sync: development-and-tests 90bcc50c07e0 3adbc35b7efa -->
 ## 開発とテスト
 
-base の checkout 内で（`script/test/justfile.test`）：
-
-```bash
-just test               # 全 linter + Bats（no kcov）、docker compose 経由
-just test lint          # lint フェーズの全 linter
-just test lint --shellcheck   # 1 つの linter に絞る（--hadolint、--readme-sync、...）
-just test coverage      # Bats 全体を kcov 下で実行。lint フェーズなし
-just test coverage-local      # 同じ kcov 実行をローカルの in-job モードで
-just test go            # Go config-gen：build、lint、test、カバレッジ floor、mutation
-just test system        # opt-in の System レベル（host docker が必要）
-just test acceptance    # Acceptance レベル：実際に consumer を scaffold
-just test smoke         # 出荷される smoke spec
-just release coverage-badge   # coverage/ から doc/badge/coverage.svg を再生成
-just githooks install   # .githooks/ の git hook を有効化（この repo のみ）
-just githooks check     # hook が有効か確認（有効なら exit 0）
-```
-
-clone ごとに 1 回 `just githooks install` を実行します。以降、`pre-push` hook が
-push の前に、名前が `vX.Y.Z` でも `vX.Y.Z-rcN` でもない tag を拒否し、
-`workflow-run-name` lint を実行します（Docker 不要）。CI も同じ検査を実行し、
-こちらが本当のゲートです。
-`commit-msg` hook は AI への帰属を示すマーカーを含む commit メッセージを拒否します。
-
-カバレッジバッジは Bats 全体が Bash ソースに対して計測した kcov の行カバレッジ
-で、リリースごとに 1 回計測します。Go パッケージはパッケージごとの floor で
-ゲートされます（`just test go`）。計測方法は
-[ADR-00000008](../adr/00000008-coverage-sharded-pr-gate.md)、テスト索引は
-[TEST.md](../test/TEST.md)（カテゴリ別一覧：[unit](../test/unit.md) /
-[integration](../test/integration.md) / [system](../test/system.md) /
-[acceptance](../test/acceptance.md) / [smoke](../test/smoke.md)）、全 recipe は
-`script/test/justfile.test` を参照。
+Git フック、テスト、カバレッジ、プルリクエストについては[開発者ガイド](../guide/contributing.md)をご覧ください。
 
 <!-- sync: directory-structure ab00213e0736 418ed8cb85d5 -->
 ## ディレクトリ構造
