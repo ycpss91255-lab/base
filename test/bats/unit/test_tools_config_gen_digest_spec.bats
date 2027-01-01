@@ -188,3 +188,93 @@ _ensure_recorded() {
   run cat "${_log}"
   assert_output "${WANT_DIGEST}"
 }
+
+_mock_docker_build() {
+  BUILD_LOG="${BATS_TEST_TMPDIR}/build.log"
+  : > "${BUILD_LOG}"
+  mock_cmd "docker" '
+    [[ "${1}" == "compose" ]] || exit 1
+    printf "digest=%s image=%s args=%s\n" "${CONFIG_GEN_DIGEST-<unset>}" \
+      "${TEST_TOOLS_IMAGE-<unset>}" "$*" >> "'"${BUILD_LOG}"'"
+    printf "#42 [smoke 9/9] RUN bats /smoke_test/\n#42 DONE 3.1s\n"'
+}
+
+_run_build() {
+  run env -u TEST_TOOLS_IMAGE -u CONFIG_GEN_DIGEST "$@"
+}
+
+_assert_digest_refusal() {
+  assert_failure
+  assert_line --regexp '"severity_text":"ERROR".*[Cc][Oo][Nn][Ff][Ii][Gg][-_][Gg][Ee][Nn]'
+  refute_output --partial "[dry-run] docker compose"
+  run cat "${BUILD_LOG}"
+  assert_output ""
+}
+
+@test "build.sh --target test-tools: the compose build receives this checkout's config-gen digest" {
+  _seed_tree
+  _mock_docker_build
+  _run_build bash "${SUB}/script/build.sh" --target test-tools
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output --regexp "^digest=${WANT_DIGEST} .* build .*test-tools\$"
+  run bash "${SUB}/script/ci/config_gen_digest.sh"
+  assert_output "${WANT_DIGEST}"
+}
+
+@test "build.sh --target test-tools: a pinned TEST_TOOLS_IMAGE still gets the digest and keeps its tag" {
+  _seed_tree
+  _mock_docker_build
+  _run_build TEST_TOOLS_IMAGE=ghcr.io/example/test-tools:pinned \
+    bash "${SUB}/script/build.sh" --target test-tools
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output --partial " image=ghcr.io/example/test-tools:pinned "
+  assert_output --partial "--build-arg TEST_TOOLS_IMAGE=ghcr.io/example/test-tools:pinned"
+  assert_output --regexp "^digest=${WANT_DIGEST} "
+}
+
+@test "build.sh --target test-tools: a stale CONFIG_GEN_DIGEST is replaced by the computed one" {
+  _seed_tree
+  _mock_docker_build
+  _run_build CONFIG_GEN_DIGEST=000000000000 \
+    bash "${SUB}/script/build.sh" --target test-tools
+  assert_success
+  run cat "${BUILD_LOG}"
+  assert_output --regexp "^digest=${WANT_DIGEST} "
+}
+
+@test "build.sh --target test-tools: a failing digest command refuses, keeps its stderr and does not build" {
+  _seed_tree
+  _mock_docker_build
+  printf '#!/usr/bin/env bash\necho 0123456789ab\necho digest-refused >&2\nexit 3\n' \
+    > "${SUB}/script/ci/config_gen_digest.sh"
+  _run_build bash "${SUB}/script/build.sh" --target test-tools
+  assert_failure
+  assert_line "digest-refused"
+  _assert_digest_refusal
+}
+
+@test "build.sh --target test-tools: a missing digest command refuses and does not build" {
+  _seed_tree
+  _mock_docker_build
+  rm "${SUB}/script/ci/config_gen_digest.sh"
+  _run_build bash "${SUB}/script/build.sh" --target test-tools
+  _assert_digest_refusal
+}
+
+@test "build.sh --target test-tools: a digest command that prints nothing refuses and does not build" {
+  _seed_tree
+  _mock_docker_build
+  printf '#!/usr/bin/env bash\nexit 0\n' > "${SUB}/script/ci/config_gen_digest.sh"
+  _run_build bash "${SUB}/script/build.sh" --target test-tools
+  _assert_digest_refusal
+}
+
+@test "build.sh --target test-tools --dry-run: a failing digest command refuses too" {
+  _seed_tree
+  _mock_docker_build
+  printf '#!/usr/bin/env bash\nexit 1\n' > "${SUB}/script/ci/config_gen_digest.sh"
+  _run_build bash "${SUB}/script/build.sh" --target test-tools --dry-run
+  _assert_digest_refusal
+}
