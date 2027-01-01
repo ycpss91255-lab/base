@@ -736,6 +736,7 @@ _tag() {
 # moving or recreating it while its run is in flight -- the one case the
 # existence test cannot see.
 @test "an image inside the grace window is kept" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 60 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -774,6 +775,7 @@ _tag() {
   # `<none>:<none>` has no name that can be removed safely: the id behind
   # it may carry other tags, so `docker rmi <id>` would reach beyond the
   # artifact this rule can prove. The daemon-wide prune clears it.
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "<none>:<none>" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -790,6 +792,7 @@ _tag() {
   # absent, and absent is what makes an artifact a candidate. The label is
   # read per artifact with the path last, so every byte survives.
   local _live="${TEMP_DIR}/line1"$'\n'"line2"
+  _build_then_delete_checkout "${TEMP_DIR}/line1"
   mkdir -p "${_live}"
   printf 'image|i9|base-deadbeef1234-smoke:latest||86400|%s\\nline2\n' \
     "${TEMP_DIR}/line1" > "${DOCKER_STATE}"
@@ -816,6 +819,7 @@ _tag() {
 # why: read as "nothing is labelled", a failed listing turns a broken daemon
 # connection into a reason to delete.
 @test "an unreadable image listing retires nothing" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   DOCKER_FAIL_IMAGES=1 run bash -c "source ${LIB}; _reclaim_orphan_projects 6h"
   assert_failure
