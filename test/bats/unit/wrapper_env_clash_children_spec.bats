@@ -105,3 +105,12 @@ fi' >> "${MOCK_DIR}/docker"
   assert_docker_ran 'compose .* build .*test'
   assert_equal "$(< "${BATS_TEST_TMPDIR}/progress")" plain
 }
+
+@test "run.sh --build passes TARGET=devel to build.sh test (#3140)" {
+  seed_env 'TARGET=devel'
+  write_script "${SANDBOX}/script/build.sh" \
+    'echo "$1 TARGET=${TARGET-unset}" >> "${BATS_TEST_TMPDIR}/build.log"'
+  run_wrapper run --build
+  assert_success
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/build.log")" 'test TARGET=devel'
+}
