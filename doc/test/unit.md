@@ -10206,7 +10206,7 @@ runs).
 | `prereq: single fault: an empty tags.txt with both ids reaches the suite (base#1423)` | the control row: an empty tags.txt is "no release owed", not a fault, so with both ids set main reaches the suite. |
 | `prereq: each missing host id's hint names its own id command (base#1423)` | the refusal tells a bare container run how to supply each id, and HOST_UID is the uid (`id -u`) while HOST_GID is the gid (`id -g`). One hint naming `$(id -u\|-g)` for both is not a command anyone can paste. |
 
-### test/bats/unit/system_builder_spec.bats (32)
+### test/bats/unit/system_builder_spec.bats (39)
 
 | Test | Description |
 |------|-------------|
@@ -10242,6 +10242,13 @@ runs).
 | `reclaim warns when the owner label is empty (base#2660)` | - |
 | `reclaim keeps the container when mount inspection fails (base#2660)` | - |
 | `reclaim leaves a container mounted elsewhere (base#2660)` | - |
+| `recipe labels each run's container with a new random key (base#2660)` | - |
+| `a system run puts its random key in its builder name and volume labels (base#2660)` | - |
+| `cleanup and reclaim remove containers by id, never by name (base#2660)` | - |
+| `a builder that fails before its container exists leaves no volume (base#2660)` | - |
+| `a state volume whose labels cannot be read back is kept (base#2660)` | - |
+| `cleanup warns when container inspection fails (base#2660)` | - |
+| `a HOST_UID that is no number reclaims nothing even if the label repeats it (base#2660)` | - |
 
 ### test/bats/unit/system_paths_spec.bats (9)
 
