@@ -30,11 +30,13 @@ teardown() {
   local node="buildx_buildkit_${DEAD}0" key id
   key="$(docker volume inspect --format '{{index .Labels "base.system.run"}}' "${node}_state" 2>/dev/null)" || return 0
   [[ "${key}" == "${RUN_KEY}" ]] || return 0
-  id="$(docker inspect --type container --format '{{.Id}}' "${node}")" || return 0
-  [[ "${id}" =~ ^[0-9a-f]{64}$ ]] || return 0
-  docker inspect --type container --format '{{range .Mounts}}{{println .Name}}{{end}}' "${id}" |
-    grep -Fxq "${node}_state" || return 0
-  docker rm -f "${id}" >/dev/null || return 0
+  id="$(docker ps -aq --no-trunc --filter "name=^/${node}$")" || return 0
+  if [[ -n "${id}" ]]; then
+    [[ "${id}" =~ ^[0-9a-f]{64}$ ]] || return 0
+    docker inspect --type container --format '{{range .Mounts}}{{println .Name}}{{end}}' "${id}" |
+      grep -Fxq "${node}_state" || return 0
+    docker rm -f "${id}" >/dev/null || return 0
+  fi
   docker volume rm "${node}_state" >/dev/null
 }
 
