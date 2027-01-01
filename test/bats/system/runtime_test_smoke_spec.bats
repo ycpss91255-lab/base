@@ -129,3 +129,40 @@ _build_runtime_test() {
   # this grep catches the regression.)
   echo "${output}" | grep -q 'failing-on-purpose'
 }
+
+_build_template_identity() {
+  local ctx="$BATS_TEST_TMPDIR" uid="$1" gid="$2"
+  mkdir -p "$ctx/.base/dist/script" "$ctx/.base/dist/test/bats" "$ctx/script"
+  cp -R /source/dist/script/docker "$ctx/.base/dist/script/"
+  cp -R /source/dist/test/bats/smoke "$ctx/.base/dist/test/bats/"
+  cp /source/dist/dockerfile/entrypoint.sh "$ctx/script/"
+  awk '
+    /^ARG BASE_IMAGE=/ { print; print "FROM ${BASE_IMAGE} AS builder\nRUN mkdir -p /build_ws/install" }
+    /^# FROM .* AS runtime-base$/ || /^# FROM runtime AS runtime-test$/ { active = 1 }
+    /^#+ runtime-test / || /^# # Style \(b\)/ { active = 0 }
+    active { sub(/^# ?/, ""); print }
+  ' /source/dist/dockerfile/Dockerfile > "$ctx/Dockerfile"
+  run docker buildx build --builder template-system --target runtime-test \
+    --progress=plain --no-cache-filter runtime-test \
+    --build-arg USER_NAME=ci --build-arg USER_GROUP=team \
+    --build-arg "USER_UID=$uid" --build-arg "USER_GID=$gid" \
+    --build-arg 'RUNTIME_SMOKE_CMD=echo "identity=$(id -un):$(id -u):$(id -g):$HOME:$PWD home-gid=$(stat -c %g "$HOME")!"' \
+    "$ctx"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ identity=[^:[:space:]]+:[0-9]+:[0-9]+:.*DONE ]]
+  [[ "$output" != *UndefinedVar* ]]
+  [[ "$output" == *"identity=ci:$uid:$gid:/home/ci:/home/ci/work"* ]]
+}
+
+@test "runtime-test inherits the configured identity with an existing Ubuntu UID" {
+  _build_template_identity 1000 1000
+}
+
+@test "runtime-test inherits the configured identity with a new UID and GID" {
+  _build_template_identity 2345 3456
+}
+
+@test "runtime-test switches both primary and home groups for an existing Ubuntu UID" {
+  _build_template_identity 1000 3456
+  [[ "$output" == *"home-gid=3456!"* ]]
+}

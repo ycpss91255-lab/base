@@ -888,6 +888,10 @@ suffix marks the local variant that is yours. To retune an env value
 into .env.local and edit it there -- compose loads .env first and
 .env.local second, so yours wins, and .env.local survives a bundle update.
 
+When you regenerate this folder, setup backs up each config/ file that
+differs from its new default before replacing it. It prints the backup
+path (.bak, .bak.1, ...). Reapply any edits you still need from that copy.
+
 Caution: compose.yaml is machine-generated and fully resolved. To adjust a
 tunable value in the field, edit the matching file under config/ (a mounted
 copy wins over the baked default) and re-run ./deploy.sh up -- do not edit
@@ -1211,6 +1215,26 @@ _deploy_work_dir_safe() {
      && "${_path}" != */../* && "${_path}" != */.. ]]
 }
 
+_install_deploy_bundle() {
+  local _src="${1:?"${FUNCNAME[0]}: missing work_dir"}"
+  local _dest="${2:?"${FUNCNAME[0]}: missing out_dir"}"
+  local -n _tunables="${3:?"${FUNCNAME[0]}: missing binds assoc"}"
+  local _name _file
+  if [[ "${DRY_RUN:-false}" != true ]]; then
+    if [[ -f "${_dest}/.env.local" ]]; then
+      rm -f -- "${_src}/.env.local" || return 1
+    fi
+    for _name in "${!_tunables[@]}"; do
+      _file="${_dest}/config/${_name}"
+      [[ -f "${_file}" ]] || continue
+      cmp -s -- "${_file}" "${_src}/config/${_name}" && continue
+      _config_backup setup "${_file}" || return 1
+    done
+  fi
+  _dry_run_cmd mkdir -p "${_dest}" || return
+  _dry_run_cmd cp -a "${_src}/." "${_dest}/"
+}
+
 # ════════════════════════════════════════════════════════════════════
 # _generate_deploy_bundle <base_path> <stage> <out_dir>
 #
@@ -1370,10 +1394,7 @@ _generate_deploy_bundle() {
 
   # Install the assembled bundle into the output folder.
   if (( _rc == 0 )); then
-    _dry_run_cmd mkdir -p "${_out_dir}" || _rc=$?
-  fi
-  if (( _rc == 0 )); then
-    _dry_run_cmd cp -a "${_work}/." "${_out_dir}/" || _rc=$?
+    _install_deploy_bundle "${_work}" "${_out_dir}" _binds || _rc=$?
   fi
 
   # base#1661: only remove a real child of the temp root; anything else is

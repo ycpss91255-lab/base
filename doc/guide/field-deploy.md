@@ -28,7 +28,8 @@ several field versions on one host never collides). It contains:
 | File | What it is |
 |---|---|
 | `image.tar.xz` | the `xz`-compressed image (`deploy.sh` `docker load`s it) |
-| `compose.yaml` | fully-resolved, self-contained compose -- literal values, **no `${VAR}` interpolation** (except a GUI stage's `${DISPLAY}` host passthrough), no `setup.toml` / `.env` dependency; carries `restart: unless-stopped` |
+| `compose.yaml` | fully-resolved compose with `restart: unless-stopped` and no `${VAR}` interpolation except `${DISPLAY}` for a GUI stage |
+| `.env` and `.env.local` | generated defaults followed by operator overrides |
 | `config/` | editable copies of each operator-tunable file (see below) |
 | `deploy.sh` | thin `up` / `down` / `logs` launcher |
 | `README` | field-operator instructions |
@@ -37,14 +38,21 @@ What it does, in order:
 
 1. bake the `[environment]` defaults into the image as real `ENV` (S3) and
    `COPY` every `config/<component>/` into it at `/opt/app/config/<component>`
-   (S4) -- so the field image is self-contained (no env file, no config bind
-   travels);
+   (S4) so the image contains the defaults;
 2. `docker build --target <stage>` the immutable image, tagged
    `<repo>:<stage>-<version>`;
 3. `docker save | xz` it into `image.tar.xz`;
 4. write the fully-resolved `compose.yaml` (same shared resolver `apply` uses,
    so the field never drifts from dev), the `deploy.sh` launcher and the
    `README`, then extract each tunable file's baked default into `config/`.
+
+When you regenerate the same folder, setup preserves the contents and
+permissions of `.env.local` and creates a template only if it is missing.
+For each `config/` file that differs from its incoming default, setup prints
+the backup path (`.bak`, `.bak.1`, ...) and a restore command. It installs
+the new defaults only after all backups succeed. If a backup fails, setup
+exits with an error and leaves existing files untouched. Identical files
+need no backup.
 
 Before building it prints the resolved `compose.yaml` so you can review every
 resolved parameter, then prompts (skip with `-y`; `--dry-run` prints the plan
