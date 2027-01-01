@@ -131,7 +131,13 @@ _migrate_smoke_tree() {
   if [[ -f "${_df}" ]] \
      && declare -F _dfm_smoke_present >/dev/null 2>&1 \
      && grep -qE '(^|[^[:alnum:]_./-])test/smoke' "${_df}" \
-     && ! _dfm_smoke_present "${_df}" 'test/smoke'; then
+     && ! _dfm_smoke_scan "${_df}" 'test/smoke' move; then
+    if _dfm_smoke_present "${_df}" 'test/smoke'; then
+      _log_warn init smoke_tree_migration_conflict \
+        "display=MIGRATION DECLINED: Remove blank continuation lines from the smoke COPY and re-run just base init. Nothing was moved." \
+        "path=${_df}"
+      return 0
+    fi
     _log_warn init smoke_tree_migration_conflict \
       "display=MIGRATION DECLINED: the smoke tree moved to test/bats/smoke/, but this repo's Dockerfile names test/smoke in a COPY shape the rewrite does not recognise, so moving the files would break the build with 'COPY source not found'. Nothing was moved. Put the COPY on the stock 'COPY test/smoke/ <dest>' shape and re-run \`just base init\`, or move the tree and update the COPY by hand." \
       "path=${_df}"

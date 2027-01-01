@@ -1664,33 +1664,126 @@ _migrate_nounset_source_apply() {
 #   merely PREFIXED by the retired name -- .base/test/smoke_helpers -- is
 #   not mistaken for it.
 #
-#   The fold is captured into a variable rather than piped into grep: `grep
-#   -q` stops reading at the first match, which SIGPIPEs the writer, and
-#   under pipefail the caller would read a SUCCESSFUL match as "not found".
 #   Generalised over the retired prefix because there are two of them: the
 #   SHIPPED tree (.base/test/smoke) and the repo's OWN (test/smoke). They
 #   moved in the same reorganisation and differ only in where they are
 #   rooted, so one implementation serves both rather than two copies of
 #   this awk drifting apart (ADR-00000028).
-_dfm_regex_escape() {
-  printf '%s' "$1" | sed 's/[][^$.*+?(){}|\\]/\\&/g'
+_dfm_smoke_present() {
+  _dfm_smoke_scan "$1" "$2" detect
 }
 
-# _dfm_smoke_present <file> <retired_prefix>
-_dfm_smoke_present() {
-  local _file="$1"
-  local _retired="$2"
-  local _joined _re
-  _joined="$(_dfm_join_copy_statements "${_file}")"
-  _re="$(_dfm_regex_escape "${_retired}")"
-  # The retired path has to appear as a whole SOURCE TOKEN: opened at a
-  # whitespace boundary and closed at a path boundary. Both halves carry
-  # weight. Without the leading one the repo-owned prefix `test/smoke`
-  # would also match inside `.base/test/smoke`, and the two migrations
-  # would fight over one statement. Without the trailing one a sibling
-  # merely PREFIXED by the name -- test/smoke_helpers -- would be caught.
-  grep -qE "^[[:space:]]*COPY[[:space:]]([^#]*[[:space:]])?${_re}(/|[[:space:]]|\$)" \
-    <<< "${_joined}"
+_dfm_smoke_scan() {
+  local _last=""
+  if [[ "$3" == rewrite && -n "$(tail -c 1 "$1")" ]]; then
+    _last=1
+  fi
+  awk -v retired="$2" -v mode="$3" -v stages="${4:-}" \
+      -v newroot="${5:-}" -v partial="${_last}" '
+    function tokenize(line,   pos) {
+      pos = 0
+      while (match(line, /[^ \t]+/)) {
+        count++
+        word[count] = substr(line, RSTART, RLENGTH)
+        row[count] = nb
+        col[count] = pos + RSTART
+        pos += RSTART + RLENGTH - 1
+        line = substr(line, RSTART + RLENGTH)
+      }
+    }
+    function emit(folder,   i, j, t, b, line, path) {
+      if (mode != "rewrite") { return }
+      j = count - 1
+      for (i = nb; i > 0; i--) {
+        line = buf[i]
+        while (folder != "" && j >= first && row[j] == i) {
+          t = word[j]
+          if (t == retired || t == retired "/") {
+            path = folder "/"
+          } else {
+            b = t
+            sub(/.*\//, "", b)
+            path = (index(t, retired "/") == 1 && b in seen && seen[b] != "?") ? seen[b] : ""
+          }
+          if (path != "") {
+            line = substr(line, 1, col[j]-1) newroot path substr(line, col[j]+length(t))
+          }
+          j--
+        }
+        out[i] = line cr[i]
+      }
+      for (i = 1; i <= nb; i++) {
+        printf "%s%s", sep, out[i]
+        sep = "\n"
+      }
+    }
+    function flush(   i, t, remote, whole, source, old) {
+      if (!nb) { return }
+      if (toupper(word[1]) == "FROM" && count) {
+        stage = ""
+        for (i = 2; i < count; i++) {
+          if (toupper(word[i]) == "AS") { stage = word[i+1] }
+        }
+      }
+      if (!count || toupper(word[1]) != "COPY") { emit(""); return }
+      first = 2
+      while (first <= count && word[first] ~ /^--/) {
+        if (tolower(word[first]) ~ /^--from(=|$)/) { remote = 1 }
+        first++
+      }
+      if (first > count || word[first] ~ /^\[/) { emit(""); return }
+      for (i = first; i <= count; i++) {
+        t = word[i]
+        if (t != retired && index(t, retired "/") != 1) { continue }
+        old = 1
+        if (remote || i == count) { continue }
+        source = 1
+        if (t == retired || t == retired "/") { whole = 1 }
+      }
+      if (old && !(blank && source)) { movable = 1 }
+      if (!source) { emit(""); return }
+      found = 1
+      if (blank) { gap = 1 }
+      if (blank || continued) { emit(""); return }
+      emit("shared")
+      if (whole && stage != "" && index(stages, ":" stage ":")) { emit(stage) }
+    }
+    BEGIN {
+      n = split(ENVIRON["DFM_SPECS"], spec, "\n")
+      for (j = 1; j <= n; j++) {
+        if (spec[j] == "") { continue }
+        b = spec[j]
+        sub(/.*\//, "", b)
+        if (b in seen) { seen[b] = "?" } else { seen[b] = spec[j] }
+      }
+    }
+    {
+      nb++
+      match($0, /\r*$/)
+      cr[nb] = substr($0, RSTART)
+      buf[nb] = substr($0, 1, RSTART-1)
+      line = buf[nb]
+      if (line ~ /^[ \t]*(#|$)/) {
+        if (continued) {
+          if (line ~ /^[ \t]*$/) { blank = 1 }
+          next
+        }
+      } else {
+        continued = sub(/\\[ \t]*$/, "", line)
+        tokenize(line)
+        if (continued) { next }
+      }
+      flush()
+      count = nb = blank = 0
+    }
+    END {
+      flush()
+      if (mode == "rewrite" && NR && partial == "") { printf "\n" }
+      if (mode == "detect") { exit !found }
+      if (mode == "blank") { exit !gap }
+      if (mode == "move") { exit !movable }
+    }
+  ' "$1"
 }
 
 _dfm_smoke_copy_present() {
@@ -1719,8 +1812,7 @@ _dfm_smoke_rewrite() {
   local _new="$3"
   local _smoke_root="$4"
   local _ref="$5"
-  local _retired_re
-  _retired_re="$(_dfm_regex_escape "${_retired}")"
+  local _tmp
 
   # Which stage folders the subtree ships, as a ":a:b:" membership string
   # awk can test with index().
@@ -1741,146 +1833,16 @@ _dfm_smoke_rewrite() {
     _specs="$( ( cd "${_smoke_root}" && find . -type f ) | sed 's#^\./##' )"
   fi
 
-  local _tmp
   _tmp="$(mktemp)"
-  # The awk below buffers each backslash-continued statement whole and
-  # decides once, on the folded text, then rewrites the PHYSICAL lines it
-  # buffered -- so a source on a continuation line is healed like any other
-  # and the consumer's own wrapping, flags, destination and column
-  # alignment survive. Track the enclosing build stage (`FROM ... AS
-  # <name>`) so each rewritten wholesale COPY can name its own folder.
-  # The escaped prefix travels through the environment, not `awk -v`: awk
-  # processes escape sequences in a -v value, so `\.` would arrive as a bare
-  # `.` matching any character (base#1324). ENVIRON hands it over verbatim.
-  DFM_RETIRED_RE="${_retired_re}" \
-  awk -v stages="${_stages}" -v specs="${_specs}" \
-      -v newroot="${_new}" '
-    # Exact, whitespace-delimited literal substitution. A regex would let
-    # the dots in a spec name match anything, and these are file names read
-    # off disk, not patterns.
-    function repl(s, from, to,   p, tail, pre, off) {
-      off = 0
-      while (1) {
-        p = index(substr(s, off + 1), from)
-        if (p == 0) { return s }
-        p = p + off
-        tail = substr(s, p + length(from), 1)
-        pre = (p == 1) ? " " : substr(s, p - 1, 1)
-        if ((tail == "" || tail == " " || tail == "\t") \
-            && (pre == " " || pre == "\t")) {
-          return substr(s, 1, p - 1) to substr(s, p + length(from))
-        }
-        off = p
-      }
-    }
-    # Emit the buffered statement as it stands.
-    function emit(   i) {
-      for (i = 1; i <= nb; i++) { print buf[i] cr[i] }
-    }
-    # Emit the buffered statement with the FIRST wholesale smoke source
-    # re-rooted at prefix, wherever in the statement that source sits.
-    function emit_rerooted(prefix,   i, done, line) {
-      done = 0
-      for (i = 1; i <= nb; i++) {
-        line = buf[i]
-        if (!done && line ~ ("[ \t]" retired "/?([ \t\\\\]|$)")) {
-          sub(retired "/?", prefix, line)
-          done = 1
-        }
-        print line cr[i]
-      }
-    }
-    function reset() {
-      nb = 0
-      joined = ""
-    }
-    function flush(   s, m, f, i, j, k, t, b, line, tok) {
-      if (nb == 0) { return }
-      s = joined
-      sub(/^[ \t]+/, "", s)
-      m = split(s, f, /[ \t]+/)
-      if (toupper(f[1]) == "FROM") {
-        stage = ""
-        for (i = 2; i < m; i++) {
-          if (toupper(f[i]) == "AS") { stage = f[i + 1] }
-        }
-        emit(); reset(); return
-      }
-      if (toupper(f[1]) != "COPY" \
-          || s !~ ("[ \t]" retired "(/|[ \t]|$)")) {
-        emit(); reset(); return
-      }
-      # Wholesale: a source ENDS at the smoke directory. The whole
-      # statement is reproduced twice -- once re-rooted at the shared
-      # baseline, once at the enclosing stage folder when the pulled
-      # subtree ships one.
-      if (s ~ ("[ \t]" retired "/?([ \t]|$)")) {
-        emit_rerooted(newroot "shared/")
-        if (stage != "" && index(stages, ":" stage ":") > 0) {
-          emit_rerooted(newroot stage "/")
-        }
-        reset(); return
-      }
-      # Hand-listed: rewrite each named spec to where it now lives. A
-      # statement may name several (one COPY, many sources) across any
-      # number of physical lines, so every token of every line is
-      # considered, not only the ones on the line that opens it.
-      for (i = 1; i <= nb; i++) {
-        line = buf[i]
-        k = split(line, tok, /[ \t]+/)
-        for (j = 1; j <= k; j++) {
-          t = tok[j]
-          if (t !~ ("^" retired "/")) { continue }
-          b = t
-          sub(/.*\//, "", b)
-          if (!(b in seen) || seen[b] == "?") { continue }
-          line = repl(line, t, newroot seen[b])
-        }
-        buf[i] = line
-      }
-      emit(); reset()
-    }
-    BEGIN {
-      nb = 0
-      joined = ""
-      retired = ENVIRON["DFM_RETIRED_RE"]
-      n = split(specs, spec, "\n")
-      for (j = 1; j <= n; j++) {
-        if (spec[j] == "") { continue }
-        b = spec[j]
-        sub(/.*\//, "", b)
-        # A basename at two paths cannot be resolved from the name alone.
-        # Two statements: in one assignment mawk and busybox create seen[b]
-        # before they evaluate `b in seen`, so every name read as a duplicate
-        # (base#2138).
-        if (b in seen) { seen[b] = "?" } else { seen[b] = spec[j] }
-      }
-    }
-    {
-      nb++
-      cr[nb] = sub(/\r$/, "", $0) ? "\r" : ""
-      buf[nb] = $0
-      joined = joined $0
-      if ($0 ~ /\\[ \t]*$/) {
-        sub(/\\[ \t]*$/, " ", joined)
-        next
-      }
-      flush()
-    }
-    END { flush() }
-  ' "${_file}" > "${_tmp}"
+  DFM_SPECS="${_specs}" _dfm_smoke_scan "${_file}" "${_retired}" rewrite "${_stages}" "${_new}" > "${_tmp}"
   _dfm_install "${_file}" "${_tmp}"
   if _dfm_take_changed "${_file}"; then
     _log_info upgrade dockerfile_patched "display=  Dockerfile patched: ${_retired}/ -> per-stage smoke COPYs under ${_new} (${_ref})"
   fi
 
-  # Anything still naming the retired tree is a spec the pulled subtree no
-  # longer ships under that name, or ships twice. Say so: the build will
-  # fail on it, and the message is the only chance to say why. Asked of the
-  # same folded view the detect uses: a half-healed statement leaves its
-  # unresolved sources on continuation lines, which is exactly where a
-  # ^COPY-anchored grep over raw lines cannot see them.
-  if _dfm_smoke_present "${_file}" "${_retired}"; then
+  if _dfm_smoke_scan "${_file}" "${_retired}" blank; then
+    _log_warn upgrade dockerfile_needs_manual_fix "display=  Remove blank continuation lines from the ${_retired}/ COPY and re-run. Resolve remaining specs by hand (${_ref})"
+  elif _dfm_smoke_present "${_file}" "${_retired}"; then
     _log_warn upgrade dockerfile_needs_manual_fix "display=  Dockerfile still COPYs a retired ${_retired}/ spec that is shipped at no single path — resolve it by hand (${_ref})"
   fi
 }
