@@ -1172,18 +1172,20 @@ _init_restore_index() {
   [[ -s "${_INIT_ROLLBACK_DIR}/index" ]] || return 0
   git -C "${REPO_ROOT}" rev-parse --git-dir >/dev/null 2>&1 || return 0
 
-  local _entry _path _readd=""
+  local _entry _path _prefix
+  local -a _readd=()
+  _prefix="$(git -C "${REPO_ROOT}" rev-parse --show-prefix)" || return 1
   while IFS= read -r -d '' _entry; do
     [[ -n "${_entry}" ]] || continue
     _path="${_entry#*$'\t'}"
     if [[ -n "$(git -C "${REPO_ROOT}" ls-files -- "${_path}" 2>/dev/null)" ]]; then
       continue
     fi
-    _readd+="${_entry}"$'\0'
+    _readd+=("${_entry%%$'\t'*}"$'\t'"${_prefix}${_path}")
   done < "${_INIT_ROLLBACK_DIR}/index"
 
-  [[ -n "${_readd}" ]] || return 0
-  printf '%s' "${_readd}" | git -C "${REPO_ROOT}" update-index -z --index-info
+  (( ${#_readd[@]} )) || return 0
+  printf '%s\0' "${_readd[@]}" | git -C "${REPO_ROOT}" update-index -z --index-info
 }
 
 # _init_rollback_cleanup
@@ -1276,13 +1278,15 @@ _init_legacy_upgrade_parent() {
 }
 
 _init_defer_env() {
-  local _message
+  local _message _prefix
   if [[ "${_WRAPPER_VERB:-}" != upgrade ]]; then
     _init_legacy_upgrade_parent || return 1
   fi
-  [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${TEMPLATE_REL}" 2>/dev/null)" == tree ]] || return 1
+  _prefix="$(git -C "${REPO_ROOT}" rev-parse --show-prefix)" || return 1
+  _prefix+="${TEMPLATE_REL}"
+  [[ "$(git -C "${REPO_ROOT}" cat-file -t "HEAD^1:${_prefix}" 2>/dev/null)" == tree ]] || return 1
   _message="$(git -C "${REPO_ROOT}" log -1 --format=%B HEAD^2 2>/dev/null)" || return 1
-  grep -qxF "git-subtree-dir: ${TEMPLATE_REL}" <<< "${_message}"
+  grep -qxF "git-subtree-dir: ${_prefix}" <<< "${_message}"
 }
 
 # ── Existing repo initialization ────────────────────────────────────────────

@@ -399,6 +399,15 @@
   cost is that a kept file stops following base; the warning says how to go
   back.
 
+- **Amended:** 2027-01-01 by #2281. The consumer root is the parent of
+  the vendored subtree. Dockerfile, setup.toml, script/, log/ and the build
+  context stay there. For a subtree at `docker/.base`, upgrade.sh runs
+  from the Git root and uses `docker/.base` for the pull, revision paths
+  and subtree trailers. Workflow references and rollback also use the Git
+  root. An enclosing repository must track the subtree's `.version` before
+  upgrade or staging can use it. At the top level both roots coincide.
+  Nested consumers using an older driver need one manual upgrade.
+
 ## Context
 
 `upgrade.sh` runs entirely from the downstream repo root and drives the

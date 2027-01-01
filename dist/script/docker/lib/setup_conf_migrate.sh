@@ -110,15 +110,6 @@ _setup_conf_legacy_rel() {
 
 # _setup_conf_git_can_stage <repo_root>
 #
-# Whether `git add` run against <repo_root> lands in THAT repo's index.
-#
-# `rev-parse --is-inside-work-tree` answers "is this inside ANY work
-# tree", which on a hand-bootstrapped repo sitting inside somebody else's
-# checkout resolves to yes and writes the whole resync into a third
-# party's index (ADR-00000006, amended a fourth time). Comparing
-# `--show-toplevel` against the root is the fence that keeps a staging
-# call inside the repo it is about. Physical paths on both sides so a
-# symlinked checkout compares equal.
 _setup_conf_git_can_stage() {
   local _root="${1:?"${FUNCNAME[0]}: missing repo_root"}"
   local _top _abs
@@ -126,7 +117,11 @@ _setup_conf_git_can_stage() {
   [[ -n "${_top}" ]] || return 1
   _top="$(cd -P -- "${_top}" 2> /dev/null && pwd -P)" || return 1
   _abs="$(cd -P -- "${_root}" 2> /dev/null && pwd -P)" || return 1
-  [[ -n "${_abs}" && "${_top}" == "${_abs}" ]]
+  [[ -n "${_abs}" ]] || return 1
+  [[ "${_top}" == "${_abs}" ]] && return 0
+  [[ -n "${TEMPLATE_REL:-}" ]] || return 1
+  git -C "${_abs}" ls-files --error-unmatch -- "${TEMPLATE_REL}/.version" \
+    > /dev/null 2>&1
 }
 
 # _setup_conf_sections_of <handle> <outarray>
