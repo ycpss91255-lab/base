@@ -227,3 +227,20 @@ _assert_uncertain_in_both_modes() {
   assert_success
   _assert_removed "network:${SITE[0]}" "${SITE[@]:1}"
 }
+
+@test "a damaged record keeps its own network and not the network of another checkout (base#1598)" {
+  _site "${WS}/broken"
+  local _file _broken="${SITE[0]}"
+  _file="$(grep -rlFx -- "${WS}/broken" "${XDG_STATE_HOME}")"
+  echo garbage > "${_file}"
+  _site "${WS}/sound"
+  rm -rf "${WS}/broken" "${WS}/sound"
+  _prune --dry-run
+  assert_success
+  _assert_removed
+  _assert_line_has "${_broken}" record
+  _prune
+  assert_success
+  _assert_removed "network:${SITE[0]}"
+  _assert_line_has "${_broken}" record
+}
