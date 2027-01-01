@@ -10206,7 +10206,7 @@ runs).
 | `prereq: single fault: an empty tags.txt with both ids reaches the suite (base#1423)` | the control row: an empty tags.txt is "no release owed", not a fault, so with both ids set main reaches the suite. |
 | `prereq: each missing host id's hint names its own id command (base#1423)` | the refusal tells a bare container run how to supply each id, and HOST_UID is the uid (`id -u`) while HOST_GID is the gid (`id -g`). One hint naming `$(id -u\|-g)` for both is not a command anyone can paste. |
 
-### test/bats/unit/system_builder_spec.bats (12)
+### test/bats/unit/system_builder_spec.bats (32)
 
 | Test | Description |
 |------|-------------|
@@ -10222,6 +10222,26 @@ runs).
 | `a system run names its builder to the suite in BASE_SYSTEM_BUILDER (base#2660)` | - |
 | `a system run whose builder fails to start leaves nothing of it (base#2660)` | - |
 | `a system run stopped by TERM while its builder starts leaves nothing of it (base#2660)` | - |
+| `recipe leaves the existing container after a name conflict (base#2660)` | - |
+| `recipe warns and keeps the container when lookup fails (base#2660)` | - |
+| `an existing state volume survives a name collision (base#2660)` | - |
+| `cleanup leaves a same-name container mounted elsewhere (base#2660)` | - |
+| `cleanup warns when the run label disappears (base#2660)` | - |
+| `cleanup warns when the run label is empty (base#2660)` | - |
+| `cleanup warns when volume inspection fails (base#2660)` | - |
+| `empty HOSTNAME cannot identify the owner (base#2660)` | - |
+| `HOSTNAME resolving to another container cannot identify the owner (base#2660)` | - |
+| `reclaim keeps another user's builder (base#2660)` | - |
+| `reclaim keeps builders without a uid label (base#2660)` | - |
+| `reclaim keeps builders with an empty uid label (base#2660)` | - |
+| `unset HOST_UID disables reclaim but allows own cleanup (base#2660)` | - |
+| `invalid HOST_UID disables reclaim but allows own cleanup (base#2660)` | - |
+| `reclaim warns when volume listing fails (base#2660)` | - |
+| `reclaim warns when the owner state is unknown (base#2660)` | - |
+| `reclaim warns when volume inspection fails (base#2660)` | - |
+| `reclaim warns when the owner label is empty (base#2660)` | - |
+| `reclaim keeps the container when mount inspection fails (base#2660)` | - |
+| `reclaim leaves a container mounted elsewhere (base#2660)` | - |
 
 ### test/bats/unit/system_paths_spec.bats (9)
 
