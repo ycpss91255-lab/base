@@ -223,7 +223,7 @@ main() {
   # below. OPTIONAL: a self-managed checkout (base itself) has no such
   # cache and never will, and the verb that ENDS a flow must not be the
   # one verb in it that refuses to run there.
-  _load_env_optional "${FILE_PATH}/.env.generated"
+  _load_env_optional "${FILE_PATH}/.env.generated" "$(local -p)"
 
   # pre-stop hook fires after env load, before docker stop.
   # Skipped under --dry-run.

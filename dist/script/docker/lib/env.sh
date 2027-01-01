@@ -141,7 +141,7 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
-  set -- "${1}" "${2-}" 0 ""
+  set -- "${1}" "${2-}" 0 "" "${3-}"
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
     if [[ -n "${2}" ]]; then
@@ -158,6 +158,12 @@ _load_env() {
       _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
     fi
     [[ -n "${_le_key}" ]] || continue
+    if [[ -n "${5-}" && ( "${_le_key}" =~ ^(DRY_RUN|FILE_PATH|_LANG|BUILDKIT_PROGRESS|PASSTHROUGH|ORIG_ARGV)$ ||
+        "${5}" =~ (^|$'\n')declare\ -[^[:space:]]+\ ${_le_key}(=|$|$'\n') ) ]]; then
+      export -n "${_le_key}" || return 1
+      declare -g +x "${_le_key}" || return 1
+      continue
+    fi
     export "${_le_key}=${_le_value}" || return 1
   done < "${_le_file}" || return 1
   if [[ -n "${2}" ]]; then
@@ -168,7 +174,7 @@ _load_env() {
 _load_env_optional() {
   local _env_file="${1:?_load_env_optional requires an env file path}"
   [[ -f "${_env_file}" ]] || return 0
-  _load_env "${_env_file}"
+  _load_env "${_env_file}" "" "${2-}"
 }
 
 # _env_file_value <env_file> <key> <outvar>

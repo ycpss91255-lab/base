@@ -543,7 +543,7 @@ main() {
 
   # Load .env, derive PROJECT_NAME. The env file is optional for the same
   # reason it is in stop.sh: base self-use has no interpolation cache.
-  _load_env_optional "${FILE_PATH}/.env.generated"
+  _load_env_optional "${FILE_PATH}/.env.generated" "$(local -p)"
   _compute_project_name
 
   # Pre-run snapshot so the user can see which files + values this

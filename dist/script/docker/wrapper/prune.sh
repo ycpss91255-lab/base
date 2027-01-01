@@ -457,7 +457,7 @@ _ensure_env_loaded() {
     return 0
   fi
   _PRUNE_ENV_LOADED=1
-  _load_env_optional "${FILE_PATH}/.env.generated"
+  _load_env_optional "${FILE_PATH}/.env.generated" "${_prune_options}"
 }
 
 # _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
@@ -768,6 +768,8 @@ main() {
     esac
   done
   export DRY_RUN
+  local _prune_options
+  _prune_options="$(local -p)"
 
   # No target selected → print help-y error and exit 2 (not 0; caller likely
   # invoked us by mistake — avoid silent no-op).
