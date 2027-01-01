@@ -367,7 +367,7 @@ _transcript_prune() {
   local _dir="${1:?}" _keep="${2:-20}" _days="${3:-14}"
   declare -F _logrotate_prune >/dev/null 2>&1 || return 0
   _logrotate_prune "${_dir}" "latest.log" "${_keep}" "${_days}" \
-    '^([0-9]{8}T[0-9]{6}Z-([0-9a-f]{8})?|unknown-[0-9a-f]{8})\.log$'
+    '^([0-9]{8}T[0-9]{6}Z|unknown)-([0-9a-f]{8})?\.log$'
 }
 
 # ── EXIT handler ────────────────────────────────────────────────────
