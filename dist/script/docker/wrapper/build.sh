@@ -65,6 +65,10 @@ _msg_errors() {
     zh-CN:unknown_flag) echo "无法识别的选项（目标名称不以 - 开头；可用选项见 --help）" ;;
     ja:unknown_flag)    echo "認識できないオプション（ターゲット名は - で始まりません。オプション一覧は --help）" ;;
     *:unknown_flag)     echo "unrecognised option (a TARGET name does not start with '-'; see --help for the options)" ;;
+    zh-TW:runtime_test_disabled) echo "Dockerfile 沒有啟用 runtime-test stage；請在 Dockerfile 取消註解 runtime 與 runtime-test 區塊。" ;;
+    zh-CN:runtime_test_disabled) echo "Dockerfile 未启用 runtime-test stage；请在 Dockerfile 取消注释 runtime 与 runtime-test 区块。" ;;
+    ja:runtime_test_disabled)    echo "Dockerfile で runtime-test stage が有効になっていません。Dockerfile の runtime と runtime-test ブロックのコメントを外してください。" ;;
+    *:runtime_test_disabled)     echo "runtime-test stage is not enabled in Dockerfile; uncomment the runtime and runtime-test blocks in Dockerfile to enable it." ;;
   esac
 }
 
@@ -87,6 +91,7 @@ usage() {
   --reset-conf   用 template 預設值覆蓋 setup.toml。先備份存在的檔案：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 既有備份內容不同時會保留，新備份改名為 .bak.1、.bak.2…
                  需確認，可用 -y 跳過。之後會自動重跑 setup。
   -y, --yes      略過 --reset-conf 的互動確認
   --no-cache     強制不使用 cache 重建
@@ -108,9 +113,10 @@ usage() {
                  兩種寫法同時存在時最後一個生效。
 
 目標:
-  devel    開發環境（預設）
-  test     執行 smoke test
-  runtime  最小化 runtime 映像
+  devel         開發環境（預設）
+  test          執行 smoke test
+  runtime       最小化 runtime 映像
+  runtime-test  執行 runtime 階段檢查（須於 Dockerfile 啟用）
 
 驗證回報（test / <stage>-test / smoke 等驗證目標）:
   這些目標的檢查是 build layer，cache 命中會重現結果但一步都沒跑。build
@@ -140,6 +146,7 @@ EOF
   --reset-conf   用 template 默认值覆盖 setup.toml。先备份存在的文件：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 现有备份内容不同时会保留，新备份改名为 .bak.1、.bak.2…
                  需确认，可用 -y 跳过。之后会自动重跑 setup。
   -y, --yes      跳过 --reset-conf 的交互确认
   --no-cache     强制不使用 cache 重建
@@ -161,9 +168,10 @@ EOF
                  两种写法同时存在时最后一个生效。
 
 目标:
-  devel    开发环境（默认）
-  test     运行 smoke test
-  runtime  最小化 runtime 镜像
+  devel         开发环境（默认）
+  test          运行 smoke test
+  runtime       最小化 runtime 镜像
+  runtime-test  运行 runtime 阶段检查（须于 Dockerfile 启用）
 
 验证回报（test / <stage>-test / smoke 等验证目标）:
   这些目标的检查是 build layer，cache 命中会重现结果但一步都没跑。build
@@ -195,6 +203,7 @@ EOF
                  既存ファイルを先にバックアップ：
                  setup.toml → setup.toml.bak、.env → .env.bak、
                  .env.generated → .env.generated.bak。
+                 内容の異なる既存のバックアップは残し、新しいものを .bak.1、.bak.2… とします。
                  確認プロンプトは -y でスキップ。
                  その後 setup を再実行。
   -y, --yes      --reset-conf の確認プロンプトをスキップ
@@ -219,9 +228,10 @@ EOF
                  両方の形式が指定された場合は最後に指定したものが有効。
 
 ターゲット:
-  devel    開発環境（デフォルト）
-  test     smoke test を実行
-  runtime  最小化ランタイムイメージ
+  devel         開発環境（デフォルト）
+  test          smoke test を実行
+  runtime       最小化ランタイムイメージ
+  runtime-test  runtime ステージの検証を実行（Dockerfile で有効化が必要）
 
 検証レポート（test / <stage>-test / smoke などの検証ターゲット）:
   これらのターゲットのチェックは build layer なので、キャッシュヒットは
@@ -255,6 +265,8 @@ Options:
   --reset-conf   Overwrite setup.toml with template defaults. Backs up
                  existing files first: setup.toml → setup.toml.bak,
                  .env → .env.bak, .env.generated → .env.generated.bak.
+                 An existing backup with other content is kept; the
+                 new one becomes .bak.1, .bak.2, and so on.
                  Prompts for confirmation; pass -y to skip. Triggers
                  a setup.sh rerun afterward so .env / .env.generated / compose.yaml follow
                  the fresh conf.
@@ -284,9 +296,10 @@ Options:
                  run.sh -t). When both forms are given, last wins.
 
 Targets:
-  devel    Development environment (default)
-  test     Run smoke tests
-  runtime  Minimal runtime image
+  devel         Development environment (default)
+  test          Run smoke tests
+  runtime       Minimal runtime image
+  runtime-test  Run runtime stage checks (must be enabled in Dockerfile)
 
 Verification report (test / <stage>-test / smoke targets):
   Those targets assert by RUNning their checks as build layers, so a cache
@@ -448,21 +461,13 @@ main() {
   done
   export DRY_RUN
 
-  # --reset-conf: delegate to init.sh --gen-conf --force. Confirms unless
-  # -y/--yes is passed. Backs up the existing config files to
-  # *.bak siblings (git-ignored) before overwriting, so the reset is
-  # recoverable. Runs before the normal bootstrap/drift flow below so
-  # subsequent setup.sh invocation regenerates .env / .env.generated / compose.yaml from
-  # the fresh conf.
   if [[ "${RESET_CONF}" == true ]]; then
-    local _backup_targets _target
-    _backup_targets="$(_reset_conf_backup_targets "${FILE_PATH}")"
-    if [[ -n "${_backup_targets}" ]]; then
+    local _backup_plan
+    _backup_plan="$(_reset_conf_backup_plan "${FILE_PATH}")"
+    if [[ -n "${_backup_plan}" ]]; then
       if [[ "${ASSUME_YES}" != true && "${DRY_RUN}" != true ]]; then
         printf "[build] --reset-conf will overwrite:\n" >&2
-        while IFS= read -r _target; do
-          printf "  %s (backup → %s.bak)\n" "${_target}" "${_target}" >&2
-        done <<< "${_backup_targets}"
+        printf '%s\n' "${_backup_plan}" >&2
         printf "[build] proceed? [y/N] " >&2
         local _reply
         # `read` returns non-zero on EOF (closed/non-tty stdin without
@@ -482,6 +487,8 @@ main() {
     # Force a fresh setup.sh run so .env / .env.generated / compose.yaml follow.
     RUN_SETUP=true
   fi
+
+  _require_runtime_test_enabled "${TARGET}"
 
   # shared setup/drift orchestration (build + run). Decides
   # bootstrap vs drift-regen vs interactive setup, runs setup.sh as a
@@ -666,6 +673,9 @@ main() {
   # Skipped under --dry-run.
   _run_pre_hook build "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
 
+  local -a _compose_pre_args=()
+  _prepare_runtime_test_overlay "${TARGET}" "${_full_tag}" _compose_pre_args
+
   # A verification target's checks are BUILD LAYERS, so a cache hit
   # reproduces their result without running them -- and used to print
   # exactly what a real run printed. Capture the build output for those
@@ -691,12 +701,12 @@ main() {
     # bats output, which the default UI hides even on a real run.
     export BUILDKIT_PROGRESS=plain
     local _build_rc=0
-    _compose_project build "${_compose_args[@]}" "${TARGET}" 2>&1 \
+    _compose_project "${_compose_pre_args[@]+"${_compose_pre_args[@]}"}" build "${_compose_args[@]}" "${TARGET}" 2>&1 \
       | tee -- "${_VERIFY_LOG}" || _build_rc=$?
     [[ "${_build_rc}" -eq 0 ]] || exit "${_build_rc}"
     _report_verification_run "${TARGET}" "${_VERIFY_LOG}" || exit 1
   else
-    _compose_project build "${_compose_args[@]}" "${TARGET}"
+    _compose_project "${_compose_pre_args[@]+"${_compose_pre_args[@]}"}" build "${_compose_args[@]}" "${TARGET}"
   fi
 
   if [[ "${NO_PRUNE}" != true && "${DRY_RUN}" != true \
@@ -1126,6 +1136,67 @@ _prune_predecessor() {
   fi
   _log_info build build_prune_displaced "display=pruning displaced predecessor ${_pre_build_id:7:12}" "image_id=${_pre_build_id:7:12}"
   docker rmi "${_pre_build_id}" >/dev/null 2>&1 || true
+}
+
+_dockerfile_declares_stage() {
+  local _dockerfile="${1:?}" _want="${2:?}" _line _found=""
+  [[ -f "${_dockerfile}" ]] || return 1
+  while IFS= read -r _line || [[ -n "${_line}" ]]; do
+    if _dockerfile_stage_from_line "${_line}" _found && [[ "${_found}" == "${_want}" ]]; then
+      return 0
+    fi
+  done < "${_dockerfile}"
+  return 1
+}
+
+_require_runtime_test_enabled() {
+  [[ "${1-}" == "runtime-test" ]] || return 0
+  _is_self_managed_repo "${FILE_PATH}" && return 0
+  _dockerfile_declares_stage "${FILE_PATH}/Dockerfile" "runtime-test" && return 0
+  _log_err build build_runtime_test_disabled \
+    "display=$(_msg errors runtime_test_disabled)" \
+    "target=runtime-test" "dockerfile=${FILE_PATH}/Dockerfile"
+  exit 1
+}
+
+_runtime_test_overlay_cleanup() {
+  [[ -n "${_RUNTIME_TEST_OVERLAY:-}" ]] || return 0
+  rm -f -- "${_RUNTIME_TEST_OVERLAY}"
+}
+
+_prepare_runtime_test_overlay() {
+  local _target="${1-}" _full_tag="${2:?}"
+  local -n _prto_args="${3:?}"
+  _prto_args=()
+  [[ "${_target}" == "runtime-test" ]] || return 0
+  _is_self_managed_repo "${FILE_PATH}" && return 0
+  if [[ "${DRY_RUN}" == true ]]; then
+    _prto_args=(-f "${TMPDIR:-/tmp}/runtime-test-overlay.yaml")
+    return 0
+  fi
+  _RUNTIME_TEST_OVERLAY="$(mktemp 2>/dev/null || true)"
+  if [[ -z "${_RUNTIME_TEST_OVERLAY}" || ! -f "${_RUNTIME_TEST_OVERLAY}" ]]; then
+    _log_err build build_runtime_test_overlay_failed \
+      "display=cannot create temporary compose overlay for target '${_target}': mktemp produced no file." \
+      "target=${_target}"
+    exit 1
+  fi
+  _atexit _runtime_test_overlay_cleanup
+  local _compose_abs _compose_q _image_q
+  _compose_abs="$(readlink -f -- "${FILE_PATH}/compose.yaml" 2>/dev/null || printf '%s' "${FILE_PATH}/compose.yaml")"
+  _yaml_dq "$(_compose_escape_root "${_compose_abs}")" _compose_q
+  _yaml_dq "$(_compose_escape_root "${_full_tag}")" _image_q
+  cat > "${_RUNTIME_TEST_OVERLAY}" <<EOF
+services:
+  runtime-test:
+    extends:
+      file: ${_compose_q}
+      service: devel
+    build:
+      target: runtime-test
+    image: ${_image_q}
+EOF
+  _prto_args=(-f "${_RUNTIME_TEST_OVERLAY}")
 }
 
 main "$@"

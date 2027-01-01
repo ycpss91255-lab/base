@@ -16,7 +16,409 @@
 
 bats_require_minimum_version 1.5.0
 
+@test "apply names the numbered legacy backup with a working restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    _r1270_conf "$dir"
+    echo 'FROM ubuntu AS devel' > "$dir/Dockerfile"
+    _r1270_legacy_env "$dir"
+    cp "$dir/.env" "$dir/original"
+    echo 'PRECIOUS=1' > "$dir/.env.bak"
+    run main apply --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/.env.bak.1 $dir/.env"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    cmp "$dir/original" "$dir/.env"
+  done
+}
+
+@test "apply reuses an identical legacy backup beyond a numbering gap (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/.env.bak.3"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.3"
+  run find "$TEMP_DIR" -name '.env.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset refuses an unusable backup destination without changing the source (#2732)" {
+  echo '# mine' > "$TEMP_DIR/setup.toml"
+  mkdir "$TEMP_DIR/setup.toml.bak"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_failure
+  assert_equal "$(cat "$TEMP_DIR/setup.toml")" '# mine'
+  assert_equal "$(ls -A "$TEMP_DIR/setup.toml.bak")" ''
+}
+
+@test "reset words the numbered backup notice differently in each locale (#2732)" {
+  local lang notice dir="$TEMP_DIR/repo"
+  local -A seen=()
+  mkdir "$dir"
+  for lang in en zh-TW zh-CN ja; do
+    rm -f "$dir/setup.toml.bak.1"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    assert_output --partial 'setup.toml.bak.1'
+    notice="$(grep -F 'setup.toml.bak.1' <<< "$output" | tr -d '0-9')"
+    [[ -z "${seen[$notice]:-}" ]] || fail "$lang repeats ${seen[$notice]}: $notice"
+    seen[$notice]="$lang"
+  done
+}
+
+@test "reset restore commands run as printed for all three files under a path with a space (#2732)" {
+  local f cmd dir="$TEMP_DIR/my repo"
+  mkdir "$dir"
+  for f in setup.toml .env .env.generated; do
+    echo '# first' > "$dir/$f.bak"
+    echo "# mine $f" > "$dir/$f"
+  done
+  run main reset --yes --base-path "$dir"
+  assert_success
+  for f in setup.toml .env .env.generated; do
+    cmd="$(sed -n "s/^.*\(cp -- .*\/${f//./\\.}\.bak\.1.*\)$/\1/p" <<< "$output")"
+    [[ -n "$cmd" ]] || fail "no restore command for $f: $output"
+    rm -f "$dir/$f"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/$f")" "# mine $f"
+  done
+}
+
+@test "apply promotes legacy caches without replacing an older backup (#2732)" {
+  _r1270_conf "$TEMP_DIR"
+  echo 'FROM ubuntu AS devel' > "$TEMP_DIR/Dockerfile"
+  _r1270_legacy_env "$TEMP_DIR"
+  cp "$TEMP_DIR/.env" "$TEMP_DIR/original"
+  echo 'PRECIOUS=1' > "$TEMP_DIR/.env.bak"
+  _r1270_apply "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$TEMP_DIR/.env.bak")" 'PRECIOUS=1'
+  cmp "$TEMP_DIR/original" "$TEMP_DIR/.env.bak.1"
+}
+
+@test "reset prints a working numbered restore command in each locale (#2732)" {
+  local lang dir cmd
+  for lang in en zh-TW zh-CN ja; do
+    dir="$TEMP_DIR/$lang"
+    mkdir "$dir"
+    echo '# first' > "$dir/setup.toml.bak"
+    echo '# mine' > "$dir/setup.toml"
+    run main reset --yes --base-path "$dir" --lang "$lang"
+    assert_success
+    cmd="cp -- $dir/setup.toml.bak.1 $dir/setup.toml"
+    assert_output --partial "$cmd"
+    bash -c "$cmd"
+    assert_equal "$(cat "$dir/setup.toml")" '# mine'
+  done
+}
+
+@test "reset reuses identical backups beyond a numbering gap (#2732)" {
+  local file="$TEMP_DIR/setup.toml"
+  echo '# first' > "$file.bak"
+  echo '# third' > "$file.bak.3"
+  cp "$file.bak.3" "$file"
+  run main reset --yes --base-path "$TEMP_DIR"
+  assert_success
+  assert_equal "$(cat "$file.bak")" '# first'
+  assert_equal "$(cat "$file.bak.3")" '# third'
+  run find "$TEMP_DIR" -name 'setup.toml.bak*'
+  assert_success
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "reset preserves all three originals and numbers changed copies (#2732)" {
+  local f n
+  for n in 1 2 3; do
+    for f in setup.toml .env .env.generated; do
+      echo "# $f $n" > "$TEMP_DIR/$f"
+    done
+    run main reset --yes --base-path "$TEMP_DIR"
+    assert_success
+  done
+  for f in setup.toml .env .env.generated; do
+    assert_equal "$(cat "$TEMP_DIR/$f.bak")" "# $f 1"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.1")" "# $f 2"
+    assert_equal "$(cat "$TEMP_DIR/$f.bak.2")" "# $f 3"
+  done
+}
+
 load "${BATS_TEST_DIRNAME}/setup_spec_helper"
+
+@test "apply rejects an explicitly supplied invalid group with format guidance (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  export USER_GROUP="domain admins"
+  local -A expected=(
+    [en]='1-32 characters with no space or '\'' " ` ; & | < > ( , : ), may contain $ only at the end, must not be all digits, and must not start with - + ~'
+    [zh-TW]='須為 1 到 32 個字元，不含空白或 '\'' " ` ; & | < > ( , : )，$ 只能出現在結尾，不可全為數字，開頭不可為 - + ~'
+    [zh-CN]='须为 1 到 32 个字符，不含空白或 '\'' " ` ; & | < > ( , : )，$ 只能出现在结尾，不可全为数字，开头不可为 - + ~'
+    [ja]='1〜32 文字で、空白と '\'' " ` ; & | < > ( , : ) を含まず、$ は末尾にのみ使用でき、数字だけではなく、- + ~ で始まらない必要があります'
+  )
+  local lang
+  for lang in en zh-TW zh-CN ja; do
+    _apply_primary_group devs "${lang}"
+    assert_failure
+    assert_output --partial "USER_GROUP"
+    assert_output --partial "${expected[${lang}]}"
+  done
+}
+
+@test "apply repairs a generated file containing an unquoted group (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group devs
+  assert_success
+  refute_output --partial "command not found"
+  assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+_apply_primary_group() {
+  mock_cmd id '
+case "$1" in
+  -gn) printf "%s\n" "$FAKE_GROUP" ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" FAKE_GROUP="$1" SETUP_LANG="${2:-en}" \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang "${2:-en}"
+}
+
+@test "apply substitutes grp for a GID that has no group name (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  mock_cmd id '
+case "$1" in
+  -gn) echo 5678; echo "id: cannot find name for group ID 5678" >&2; exit 1 ;;
+  -g) echo 5678 ;;
+  *) exec /usr/bin/id "$@" ;;
+esac'
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${TEMP_DIR}" --lang en
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+@test "apply explains the generated group once in each language (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local lang line
+  local -A messages=()
+  for lang in en zh-TW zh-CN ja; do
+    _apply_primary_group "domain admins" "${lang}"
+    assert_success
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    line="$(grep 'grp5678' <<< "${output}")"
+    messages["${line#* }"]=1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+  assert_equal "${#messages[@]}" 4
+}
+
+@test "apply repairs an unquoted group while the host group is still unusable (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  printf 'USER_GROUP=domain admins\nUSER_GID=5678\n' > "${TEMP_DIR}/.env.generated"
+  _apply_primary_group "domain admins"
+  assert_success
+  assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+  assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+  assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+}
+
+@test "apply keeps a usable group without mentioning it (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name
+  for name in usable-devs team@corp; do
+    _apply_primary_group "${name}"
+    assert_success
+    refute_output --partial "${name}"
+    refute_output --partial grp5678
+    assert grep -Fxq "USER_GROUP=${name}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
+@test "apply preserves hash, right bracket, trailing dollar, and other usable groups through env round-trip (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name loaded
+  for name in 'a#b' '#x' 'a]b' ']x' 'x$' 'a+b' 'a~b' 'a[b' 'a%b' 'a=b'; do
+    _apply_primary_group "${name}"
+    assert_success
+    refute_output --partial "${name}"
+    refute_output --partial grp5678
+    assert grep -Fxq "USER_GROUP=${name}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+    loaded="$(bash -e -c 'source /source/dist/script/docker/lib/_lib.sh; _load_env "$1"; printf "%s" "${USER_GROUP}"' bash "${TEMP_DIR}/.env.generated")"
+    assert_equal "${loaded}" "${name}"
+  done
+  for name in 'a,b' '~x' '+x' '-x' 'a:b'; do
+    _apply_primary_group "${name}"
+    assert_success
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
+@test "apply accepts an explicitly supplied group holding a hash, right bracket, or trailing dollar (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  local name
+  for name in 'a#b' 'a]b' 'x$'; do
+    export USER_GROUP="${name}"
+    _apply_primary_group devs
+    assert_success
+    refute_output --partial "not a valid group name"
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
+@test "apply rejects unsupported expansions in TZ and APT_MIRROR build args before writing (#2958)" {
+  local -A defaults=(
+    [TZ]='Asia/Taipei'
+    [APT_MIRROR_UBUNTU]='tw.archive.ubuntu.com'
+    [APT_MIRROR_DEBIAN]='mirror.twds.com.tw'
+  )
+  local key op dir
+  for key in TZ APT_MIRROR_UBUNTU APT_MIRROR_DEBIAN; do
+    dir="${TEMP_DIR}/fresh-${key}"
+    mkdir -p "${dir}"
+    sed "s|${defaults[${key}]}|\${X%v}|" /source/dist/setup.toml > "${dir}/setup.toml"
+    run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+      bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+    assert_failure
+    assert_output --partial "${key}"
+    for op in ':-' '-' ':+' '+'; do
+      [[ "${output}" =~ \$\{[a-zA-Z_][a-zA-Z_0-9]*"${op}"[^}]*\} ]]
+    done
+    assert [ ! -e "${dir}/.env.generated" ]
+  done
+  dir="${TEMP_DIR}/existing"
+  mkdir -p "${dir}"
+  cp /source/dist/setup.toml "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+  sed 's|Asia/Taipei|${X:=d}|' /source/dist/setup.toml > "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_failure
+  assert_output --partial "TZ"
+  assert grep -Fxq 'TZ=Asia/Taipei' "${dir}/.env.generated"
+  sed 's|Asia/Taipei|${HOST_TZ:-Europe/Paris}|' /source/dist/setup.toml > "${dir}/setup.toml"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+  assert grep -Fxq 'TZ=${HOST_TZ:-Europe/Paris}' "${dir}/.env.generated"
+  run env PATH="${MOCK_DIR}:${PATH}" SETUP_LANG=en \
+    bash /source/dist/script/docker/wrapper/setup.sh apply --base-path "${dir}" --lang en
+  assert_success
+}
+
+@test "apply skips unparseable lines in a prior generated file, names the file, and regenerates while other commands fail (#2958)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  ln -s /source/dist/script/docker/lib "${TEMP_DIR}/lib"
+  local stop_bin="${TEMP_DIR}/stop-bin"
+  mkdir -p "${stop_bin}"
+  printf '#!/usr/bin/env bash\nif [[ "$1" == "ps" ]]; then exit 0; fi\nprintf "docker"\nprintf " %%q" "$@"\nprintf "\\n"\n' \
+    > "${stop_bin}/docker"
+  chmod +x "${stop_bin}/docker"
+  local marker="${TEMP_DIR}/ran"
+  local line bad notice
+  for line in "USER_GROUP=dom'users" 'USER_GROUP=corp$1' \
+    "USER_GROUP=dom'\$(touch '${marker}')" "USER_GROUP=corp\$1 \$(touch '${marker}')"; do
+    printf 'USER_NAME=tester\nIMAGE_NAME=mockimg\nDOCKER_HUB_USER=mockuser\nPROJECT_NAME=mockuser-mockimg\n%s\nUSER_GID=5678\n' \
+      "${line}" > "${TEMP_DIR}/.env.generated"
+    run env PATH="${stop_bin}:${PATH}" LOG_FORMAT=json \
+      bash /source/dist/script/docker/wrapper/exec.sh -C "${TEMP_DIR}" --dry-run
+    assert_failure
+    assert_output --partial "env_line_invalid"
+    assert [ ! -e "${marker}" ]
+    run env PATH="${stop_bin}:${PATH}" LOG_FORMAT=json \
+      bash /source/dist/script/docker/wrapper/stop.sh -C "${TEMP_DIR}" --dry-run
+    assert_failure
+    assert_output --partial "env_line_invalid"
+    assert [ ! -e "${marker}" ]
+    _apply_primary_group devs
+    assert_success
+    assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" 1
+    notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+    [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:5" ]]
+    [[ "${notice}" != *"${line}"* && "${notice}" != *"${line#*=}"* ]]
+    refute_output --partial "${line}"
+    assert [ ! -e "${marker}" ]
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+    run env PATH="${stop_bin}:${PATH}" \
+      bash /source/dist/script/docker/wrapper/stop.sh -C "${TEMP_DIR}" --dry-run
+    assert_success
+    assert_output --partial "down --remove-orphans"
+  done
+  _apply_primary_group devs
+  assert_success
+  refute_output --partial "${TEMP_DIR}/.env.generated"
+  for bad in "dom'users" 'corp$1'; do
+    printf 'USER_GROUP=%s\nUSER_GID=5678\n' "${bad}" > "${TEMP_DIR}/.env.generated"
+    _apply_primary_group "${bad}"
+    assert_success
+    assert_output --partial "${TEMP_DIR}/.env.generated"
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" 1
+    notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+    [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:1" ]]
+    [[ "${notice}" != *"USER_GROUP="* && "${notice}" != *"${bad}"* ]]
+    assert_equal "$(grep -c 'grp5678' <<< "${output}")" 1
+    assert grep -Fxq USER_GROUP=grp5678 "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GID=5678 "${TEMP_DIR}/.env.generated"
+  done
+}
+
+@test "apply keeps the values after unparseable lines in a prior generated file and names the file once (#2958)" {
+  local workspace="${TEMP_DIR}/prior-workspace"
+  mkdir -p "${workspace}"
+  workspace="$(cd "${workspace}" && pwd -P)"
+  unset WS_PATH
+  local -a cases=(
+    $'0\t\tUSER_GROUP=devs'
+    $'1\t1\tUSER_GROUP=dom\'users'
+    $'1\t1\tUSER_GROUP=corp$1'
+    $'1\t1, 2\tUSER_NAME=o\'neil\nUSER_GROUP=corp$1'
+  )
+  local entry notes expected_lines content notice bad_line
+  for entry in "${cases[@]}"; do
+    notes="${entry%%$'\t'*}"
+    entry="${entry#*$'\t'}"
+    expected_lines="${entry%%$'\t'*}"
+    content="${entry#*$'\t'}"
+    rm -f "${TEMP_DIR}/setup.toml"
+    printf '%s\nWS_PATH=%s\n' "${content}" "${workspace}" > "${TEMP_DIR}/.env.generated"
+    _apply_primary_group devs
+    assert_success
+    assert_equal "$(grep -cF "${TEMP_DIR}/.env.generated" <<< "${output}")" "${notes}"
+    if [[ "${notes}" -gt 0 ]]; then
+      notice="$(grep -F "${TEMP_DIR}/.env.generated" <<< "${output}")"
+      [[ "${notice}" == *": ${TEMP_DIR}/.env.generated:${expected_lines}" ]]
+      while IFS= read -r bad_line; do
+        [[ "${notice}" != *"${bad_line}"* && "${notice}" != *"${bad_line#*=}"* ]]
+        refute_output --partial "${bad_line}"
+      done <<< "${content}"
+    fi
+    assert grep -Fxq "WS_PATH=${workspace}" "${TEMP_DIR}/.env.generated"
+    assert grep -Fxq USER_GROUP=devs "${TEMP_DIR}/.env.generated"
+  done
+}
+
 # ════════════════════════════════════════════════════════════════════
 # Subcommand dispatch (Phase B-1)
 #
@@ -491,6 +893,69 @@ EOF
   assert_output --partial "setup.local.toml"
 }
 
+@test "set --local creation notice describes key override and whole-list replacement (#2597)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set --local project.name myrepo-wt2 --base-path "${TEMP_DIR}"
+  assert_success
+  local _created _msg _lower
+  _created="$(grep -F "[setup] created " <<< "${output}")"
+  [[ -n "${_created}" ]] || fail "missing conf_local_created notice: ${output}"
+  [[ "${_created}" == *"${TEMP_DIR}/setup.local.toml"* ]] \
+    || fail "missing created file path: ${_created}"
+  _msg="${_created//"${TEMP_DIR}/setup.local.toml"/<local>}"
+  _lower="${_msg,,}"
+  [[ "${_msg}" != *"Every section it defines REPLACES"* ]] \
+    || fail "still claims section-replace: ${_created}"
+  [[ "${_lower}" != *"section-replace"* ]] \
+    || fail "still mentions section-replace: ${_created}"
+  local _re_key='key(s|-by-key)?[[:space:]]+[^.;]*(override|merge)|(override[sd]?|overriding|merge[sd]?)[[:space:]]+[^.;]*key'
+  local _re_list='(list|array)s?[^.;]*replace|replace[sd]?[^.;]*(list|array)'
+  local _re_whole='(whole|entire|full|complete|atomic)'
+  [[ "${_lower}" =~ ${_re_key} ]] \
+    || fail "does not describe key-level override: ${_created}"
+  [[ "${_lower}" =~ ${_re_list} ]] \
+    || fail "does not describe list/array replacement: ${_created}"
+  [[ "${_lower}" =~ ${_re_whole} ]] \
+    || fail "does not say lists/arrays are replaced whole: ${_created}"
+  [[ "${_lower}" == *"gitignored"* ]] \
+    || fail "missing gitignored note: ${_created}"
+  [[ "${_lower}" == *"this machine only"* ]] \
+    || fail "missing machine-only scope: ${_created}"
+  [[ "${_msg}" == *"setup.sh deploy"* && "${_lower}" == *"refuse"* ]] \
+    || fail "missing deploy refusal note: ${_created}"
+  [[ "${_msg}" == *"setup.toml"* ]] \
+    || fail "missing setup.toml reference: ${_created}"
+  run grep -Fx 'name = "myrepo-wt2"' "${TEMP_DIR}/setup.local.toml"
+  assert_success
+  run grep -Fx 'name = "myrepo-wt2"' "${TEMP_DIR}/setup.toml"
+  assert_failure
+  local _json_dir="${TEMP_DIR}/json-repo" _json_line
+  mkdir -p "${_json_dir}"
+  cp /source/dist/setup.toml "${_json_dir}/setup.toml"
+  LOG_FORMAT=json run --separate-stderr main set --local project.name myrepo-wt2 --base-path "${_json_dir}"
+  assert_success
+  assert_log_event conf_local_created "${output}"
+  _json_line="$(log_event_line conf_local_created "${output}")"
+  [[ "${_json_line}" == *"\"file\":\"${_json_dir}/setup.local.toml\""* ]] \
+    || fail "conf_local_created missing file attribute: ${_json_line}"
+}
+
+@test "set --local creation notice never claims a whole section is replaced (#2597)" {
+  cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
+  run main set --local project.name myrepo-wt2 --base-path "${TEMP_DIR}"
+  assert_success
+  local _created _lower
+  _created="$(grep -F "[setup] created " <<< "${output}")"
+  [[ -n "${_created}" ]] || fail "missing conf_local_created notice: ${output}"
+  _lower="${_created,,}"
+  local _re_active='(every|each|any|whole|entire)[[:space:]]+sections?[[:space:]][^.;,]*replace'
+  local _re_passive='replac(e|es|ed|ing)[[:space:]][^.;,]*(every|each|any|whole|entire)[[:space:]]+section'
+  [[ ! "${_lower}" =~ ${_re_active} ]] \
+    || fail "claims a section is replaced: ${_created}"
+  [[ ! "${_lower}" =~ ${_re_passive} ]] \
+    || fail "claims a section is replaced: ${_created}"
+}
+
 @test "set warns, names the section and points at --local when .local shadows it (#893)" {
   cp /source/dist/setup.toml "${TEMP_DIR}/setup.toml"
   printf '[network]\nmode = "bridge"\n' > "${TEMP_DIR}/setup.local.toml"
@@ -530,7 +995,8 @@ EOF
   # joins it back into the mount the user typed.
   run toml_bridge_parse "${TEMP_DIR}/setup.local.toml" --kv
   assert_success
-  assert_line 'volumes	mount_1	/tmp/wt2:/data'
+  assert_line 'volumes	mount_1	'
+  assert_line 'volumes	mount_2	/tmp/wt2:/data'
   run grep -F '/tmp/wt2' "${TEMP_DIR}/setup.toml"
   assert_failure
 }
@@ -1191,11 +1657,12 @@ EOF
   run main add volumes.mount /foo:/bar --base-path "${TEMP_DIR}"
   assert_success
   assert [ -f "${TEMP_DIR}/setup.toml" ]
-  # show reads template ← .local merge; the new mount lands in .local
-  # and the merged view surfaces it through the next mount_<N> slot.
-  run main show volumes.mount_1 --base-path "${TEMP_DIR}"
+  run main show volumes.mount_2 --base-path "${TEMP_DIR}"
   assert_success
-  assert_output --partial "/foo:/bar"
+  assert_output "/foo:/bar"
+  run toml_bridge_parse "${TEMP_DIR}/setup.toml" --kv
+  assert_success
+  assert_line 'volumes	mount_1	'
 }
 
 @test "main add picks max+1 even with gap from prior remove" {
@@ -1323,7 +1790,7 @@ EOF
 @test "main add rejects invalid mount value" {
   : > "${TEMP_DIR}/setup.toml"
   LOG_FORMAT=json run --separate-stderr main add volumes.mount not-a-mount --base-path "${TEMP_DIR}"
-  assert_refusal 2 conf_invalid_value section=volumes key=mount_1
+  assert_refusal 2 conf_invalid_value section=volumes key=mount_2
 }
 
 @test "main add rejects missing list / value" {
