@@ -315,6 +315,25 @@ EOF
   exit 0
 }
 
+_export_config_gen_digest() {
+  local script="${FILE_PATH}/script/ci/config_gen_digest.sh"
+  local digest reason
+  if [[ ! -x "${script}" ]]; then
+    reason="script is missing or not executable"
+  elif ! digest="$("${script}")"; then
+    reason="script failed"
+  elif [[ -z "${digest}" ]]; then
+    reason="script returned an empty digest"
+  else
+    export CONFIG_GEN_DIGEST="${digest}"
+    return 0
+  fi
+  _log_err build build_config_gen_digest_failed \
+    "display=cannot compute config-gen digest: ${reason} (${script})" \
+    "file=${script}"
+  return 1
+}
+
 main() {
   local -a ORIG_ARGV=("$@")
   _transcript_begin  # capture this run's output (no-op if disabled)
@@ -603,10 +622,13 @@ main() {
   # luck is the failure this closes. Consumers always carry a `.base/`
   # subtree, so this never fires for them.
   local _self_resolver="${FILE_PATH}/script/test/test.sh"
-  if [[ -z "${_test_tools_image}" ]] \
-      && [[ ! -d "${FILE_PATH}/.base" ]] \
-      && [[ -x "${_self_resolver}" ]]; then
-    _test_tools_image="$("${_self_resolver}" --test-tools-image)"
+  if [[ ! -d "${FILE_PATH}/.base" && -x "${_self_resolver}" ]]; then
+    if [[ "${TARGET}" == test-tools ]]; then
+      _export_config_gen_digest || exit 1
+    fi
+    if [[ -z "${_test_tools_image}" ]]; then
+      _test_tools_image="$("${_self_resolver}" --test-tools-image)"
+    fi
   fi
 
   if [[ "${CLEAN_TOOLS}" == true ]]; then
