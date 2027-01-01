@@ -207,6 +207,31 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   assert_docker_ran 'compose .* exec devel bash'
 }
 
+@test "every wrapper keeps the -C directory when .env.generated has FILE_PATH (#3140)" {
+  export SERVICE_RUNNING=true
+  local _wrapper _args
+  seed_env "FILE_PATH=/opt/app"
+  while read -r _wrapper _args; do
+    : > "${DOCKER_LOG}"
+    : > "${COMPOSE_ENV_LOG}"
+    # shellcheck disable=SC2086
+    run bash "/source/dist/script/docker/wrapper/${_wrapper}.sh" -C "${SANDBOX}" ${_args} < /dev/null
+    assert_success
+    if [[ "${_wrapper}" == prune ]]; then
+      assert_docker_ran 'rmi mockuser/app-gone:latest'
+    else
+      assert_docker_ran "compose .*-f ${SANDBOX}/compose.yaml --env-file ${SANDBOX}/.env.generated .*"
+      assert_compose_env FILE_PATH /opt/app
+    fi
+  done <<'EOF'
+build
+run -d
+exec ls
+stop
+prune -y --worktree-orphans
+EOF
+}
+
 @test "docker compose sees the configured value over the caller's for names the wrappers use (#3140)" {
   export SERVICE_RUNNING=true
   local _name _wrapper
