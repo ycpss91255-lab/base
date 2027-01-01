@@ -923,3 +923,22 @@ _interrupt_conversion() {
   assert_equal "$(cat "${BATS_TEST_TMPDIR}/mode")" 700
   assert_equal "$(stat -c %a "${TEMP_DIR}/${_NEW}")" 644
 }
+
+@test "apply retains recorded files and explains failed Git tracking lookup (base#2853)" {
+  _both
+  git -C "${TEMP_DIR}" init -q
+  local _record="${TEMP_DIR}/.git/base-converted${_OLD}"
+  sha256sum "${TEMP_DIR}/${_OLD}" > "${_record}"
+  git() {
+    if [[ " $* " == *" ls-files "* ]]; then
+      return 128
+    fi
+    command git "$@"
+  }
+  _ok apply
+  [[ "${output}" =~ [Gg]it|[Tt]rack|ls-files ]]
+  _assert_untouched
+  _assert_kept "${_NEW}"
+  assert [ -s "${_record}" ]
+  _assert_in 555m compose.yaml
+}

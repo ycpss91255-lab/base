@@ -9307,7 +9307,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `the warning says in every language that deleting the backup stops it (base#2843)` | - |
 | `the json log records name the variables and the backup but no value (base#2843)` | - |
 
-### test/bats/unit/setup_local_conf_handover_spec.bats (71)
+### test/bats/unit/setup_local_conf_handover_spec.bats (72)
 
 | Test | Description |
 |------|-------------|
@@ -9382,6 +9382,7 @@ sanitization, `detect_ws_path`, and `_reconcile_workspace_path` (#569).
 | `apply stops cleanly on TERM during conversion (base#2853)` | - |
 | `apply preserves mode 0644 and stages privately (base#2853)` | - |
 | `set preserves mode 0644 and stages privately (base#2853)` | - |
+| `apply retains recorded files and explains failed Git tracking lookup (base#2853)` | - |
 
 ### test/bats/unit/setup_option_value_spec.bats (5)
 
