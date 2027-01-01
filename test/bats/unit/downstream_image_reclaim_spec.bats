@@ -90,7 +90,18 @@ teardown() {
   _prune
   assert_success
   _assert_removed
-  refute_output --partial "isaac-unrecorded"
+  _assert_retained "alice/isaac-unrecorded-$(_hash8 "${_path}"):devel" 'no .*record|missing .*record|unrecorded checkout|record (missing|not found)'
+}
+
+_assert_retained() {
+  local _line
+  assert_success
+  _assert_removed
+  refute_output --partial "docker rmi $1"
+  assert_equal "$(grep -Fc -- "$1" <<< "${output}")" 1
+  _line="$(grep -F -- "$1" <<< "${output}")"
+  _line="${_line/"$1"/}"
+  [[ "${_line,,}" =~ $2 ]]
 }
 
 @test "prune --orphan-projects keeps an image whose record is damaged (base#1598)" {
