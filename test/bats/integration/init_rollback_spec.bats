@@ -631,3 +631,29 @@ _seed_template_remote() {
   done
   assert_equal "$failed" 0
 }
+
+@test "failed root init restores tracked compose.yaml when Git prefix lookup fails (base#2281)" {
+  _git_init_repo "$CONSUMER"
+  _seed_subtree "$CONSUMER"
+  _seed_consumer_files "$CONSUMER"
+  cd "$CONSUMER"
+  git add -A
+  git commit -qm "track generated compose"
+  git ls-files -s -- compose.yaml > "$BEFORE"
+  assert [ -s "$BEFORE" ]
+  local bin="${BATS_TEST_TMPDIR}/git-bin"
+  mkdir "$bin"
+  cat > "$bin/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == "rev-parse --show-prefix" || "\$*" == "-C "*' rev-parse --show-prefix' ]]; then
+  exit 1
+fi
+exec "$(command -v git)" "\$@"
+EOF
+  chmod +x "$bin/git"
+  run env PATH="$bin:$(_stub_failing_sed)" ./.base/dist/script/base/init.sh
+  assert_failure
+  assert_output --partial "stub sed: injected mid-migration failure"
+  git ls-files -s -- compose.yaml > "$BEFORE.after"
+  diff -u "$BEFORE" "$BEFORE.after"
+}
