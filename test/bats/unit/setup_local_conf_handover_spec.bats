@@ -942,3 +942,157 @@ _interrupt_conversion() {
   assert [ -s "${_record}" ]
   _assert_in 555m compose.yaml
 }
+
+@test "apply converts empty and comment-only files without losing the original (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in empty comment; do
+    TEMP_DIR="${_root}/${_kind}"
+    _team
+    if [[ "${_kind}" == empty ]]; then
+      : > "${TEMP_DIR}/${_OLD}"
+      : > "${BATS_TEST_TMPDIR}/old"
+    else
+      _old '# comment'
+    fi
+    _ok apply
+    assert [ -f "${TEMP_DIR}/${_NEW}" ]
+    _assert_retired_to "${_OLD}.bak"
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "apply keeps CRLF values, special characters, stage overrides and the last scalar (base#2853)" {
+  _team
+  printf '%s\r\n' '[resources]' 'shm_size = 555m' 'shm_size = 777m' \
+    '[environment]' 'env_1 = MY_TOKEN=secret-value "a" \b #c=d' \
+    '[stage:headless]' 'deploy.gpu_runtime = runc' \
+    | tee "${BATS_TEST_TMPDIR}/old" > "${TEMP_DIR}/${_OLD}"
+  _ok apply
+  _assert_no_values
+  refute_output --regexp 'setup[.]local[.]toml[.][[:alnum:]]{8}'
+  _assert_in 777m compose.yaml
+  _assert_in 'stage:headless' "${_NEW}"
+  _assert_in 'secret-value "a" \b #c=d' .env
+  _assert_retired_to "${_OLD}.bak"
+  run grep -F 'setup.local.toml.' "${TEMP_DIR}/compose.yaml" "${TEMP_DIR}/.env.generated"
+  assert_failure 1
+}
+
+@test "apply preserves both entries of a sparse numbered list (base#2853)" {
+  _team
+  _old '[build]' 'arg_1 = ONE=one' 'arg_3 = THREE=secret-value'
+  _ok apply
+  refute_output --partial secret-value
+  _assert_in ONE "${_NEW}"
+  _assert_in THREE "${_NEW}"
+  _assert_in secret-value "${_NEW}"
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "apply handles a line outside any section as in init (base#2853)" {
+  _team
+  _old 'ignored = secret-value' '[resources]' 'shm_size = 777m'
+  _ok apply
+  _assert_no_values
+  _assert_in 777m compose.yaml
+  _assert_retired_to "${_OLD}.bak"
+}
+
+@test "apply rejects duplicate environment indices without dropping either entry (base#2853)" {
+  _team
+  _old '[environment]' 'env_1 = ONE=one' 'env_1 = TWO=secret-value'
+  _ok apply
+  assert_output --partial environment.env_1
+  refute_output --partial secret-value
+  assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+  _assert_untouched
+}
+
+@test "apply leaves legacy links, directories and unreadable files alone (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in link dangling directory unreadable; do
+    TEMP_DIR="${_root}/${_kind}"
+    _team
+    local _path="${TEMP_DIR}/${_OLD}"
+    case "${_kind}" in
+      link|dangling)
+        if [[ "${_kind}" == link ]]; then
+          printf '[resources]\nshm_size = 777m\n' > "${TEMP_DIR}/target"
+        fi
+        ln -s target "${_path}" ;;
+      directory) mkdir "${_path}" ;;
+      unreadable)
+        _old_shm
+        chmod 000 "${_path}"
+        sha256sum() {
+          if [[ /proc/self/fd/0 -ef "${_path}" ]]; then return 1; fi
+          command sha256sum "$@"
+        } ;;
+    esac
+    _ok apply
+    assert [ ! -e "${TEMP_DIR}/${_NEW}" ]
+    case "${_kind}" in
+      link|dangling) assert_equal "$(readlink "${_path}")" target ;;
+      directory) assert [ -d "${_path}" ] ;;
+      unreadable)
+        chmod 600 "${_path}"
+        _assert_untouched ;;
+    esac
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "apply leaves a directory or dangling link at the new path unchanged (base#2853)" {
+  local _root="${TEMP_DIR}" _kind
+  for _kind in directory dangling; do
+    TEMP_DIR="${_root}/${_kind}"
+    _team
+    local _path="${TEMP_DIR}/${_NEW}"
+    if [[ "${_kind}" == directory ]]; then
+      mkdir "${_path}"
+    else
+      ln -s absent "${_path}"
+    fi
+    run main apply --base-path "${TEMP_DIR}"
+    local _expected="${status}"
+    _old_shm
+    run main apply --base-path "${TEMP_DIR}"
+    assert_equal "${status}" "${_expected}"
+    _assert_untouched
+    if [[ "${_kind}" == directory ]]; then
+      assert [ -d "${_path}" ]
+    else
+      assert_equal "$(readlink "${_path}")" absent
+      assert [ ! -e "${TEMP_DIR}/absent" ]
+    fi
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "apply recognizes tracked settings under a linked worktree with spaces (base#2853)" {
+  local _root="${TEMP_DIR}"
+  git -C "${_root}" init -q
+  git -C "${_root}" config user.name t
+  git -C "${_root}" config user.email t@t
+  git -C "${_root}" commit -qm start --allow-empty
+  git -C "${_root}" worktree add -q --detach "${_root}/linked tree"
+  TEMP_DIR="${_root}/linked tree/sub dir"
+  _old_shm
+  git -C "${TEMP_DIR}" add -f "${_OLD}"
+  _ok apply
+  _assert_untouched
+  _assert_in 777m compose.yaml
+  TEMP_DIR="${_root}"
+}
+
+@test "apply keeps legacy settings when git is unavailable inside a repo (base#2853)" {
+  _old_shm
+  git -C "${TEMP_DIR}" init -q
+  git() {
+    return 127
+  }
+  _ok apply
+  [[ "${output}" =~ [Gg]it|[Tt]rack ]]
+  _assert_untouched
+  _assert_in 777m compose.yaml
+}
