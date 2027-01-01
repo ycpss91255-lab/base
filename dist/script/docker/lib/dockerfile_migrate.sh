@@ -1682,7 +1682,6 @@ _dfm_smoke_scan() {
       -v newroot="${5:-}" -v partial="${_last}" '
     function tokenize(line,   pos) {
       pos = 0
-      logical = logical line
       while (match(line, /[^[:space:]]+/)) {
         if (RSTART == 1 && attached) {
           word[count] = word[count] substr(line, 1, RLENGTH)
@@ -1736,23 +1735,60 @@ _dfm_smoke_scan() {
       }
       legacy = ""
     }
-    function otherReference(text) {
-      if (text ~ /(^|[^[:alnum:]_.\/-])test\/smoke(\/|[^[:alnum:]_.-]|$)/) { other = 1 }
+    function localPath(t) {
+      sub(/^["\047]/, "", t)
+      sub(/["\047]$/, "", t)
+      return t ~ /^(\.?\/)?test\/smoke(\/|$)/
     }
-    function copyArgs(   i, t, remote, whole, source, old, unsafe, twice) {
-      first = 2
+    function optionEnd(start,   i, j, c, quote) {
+      for (i = start; i <= count; i++) {
+        for (j = 1; j <= length(word[i]); j++) {
+          c = substr(word[i], j, 1)
+          if (c == "\\" && quote != "\047") { j++; continue }
+          if (quote == c) { quote = "" }
+          else if (quote == "" && (c == "\"" || c == "\047")) { quote = c }
+        }
+        if (quote == "") { break }
+      }
+      return i
+    }
+    function mountSources(start,   i, t, n, field, k) {
+      for (i = start; i <= count && word[i] ~ /^--/; i++) {
+        t = word[i]
+        if (t == "--") { break }
+        if (!sub(/^--mount=/, "", t) || t ~ /(^|,)from=/) { continue }
+        n = split(t, field, ",")
+        for (k = 1; k <= n; k++) {
+          if (sub(/^(src|source)=/, "", field[k]) && localPath(field[k])) { other = 1 }
+        }
+      }
+    }
+    function jsonSources(   i, args, n, part) {
+      for (i = first; i <= count; i++) { args = args " " word[i] }
+      n = split(args, part, /"[[:space:]]*,[[:space:]]*"/)
+      for (i = 1; i < n; i++) {
+        sub(/^[[:space:]]*\[[[:space:]]*/, "", part[i])
+        if (localPath(part[i])) { other = 1 }
+      }
+    }
+    function copyArgs(start, migrate,   i, t, remote, whole, source, old, unsafe, twice) {
+      first = start
       while (first <= count && word[first] ~ /^--/) {
+        if (word[first] == "--") { first++; break }
         if (tolower(word[first]) ~ /^--from(=|$)/) { remote = 1 }
-        first++
+        first = optionEnd(first) + 1
       }
       if ((word[first] ~ /^\["/ || (word[first] == "[" && word[first+1] ~ /^"/)) && word[count] ~ /\]$/) {
-        if (!remote) { otherReference(logical) }
+        if (!remote) { jsonSources() }
         emit(""); return
       }
       for (i = first; i <= count; i++) {
         t = word[i]
-        if (t != retired && index(t, retired "/") != 1) {
-          if (!remote && i < count) { otherReference(t) }
+        if (!migrate || (t != retired && index(t, retired "/") != 1)) {
+          if (!remote && i < count && localPath(t)) {
+            other = 1
+            if (migrate && blank && retired == "test/smoke") { gap = 1 }
+          }
           continue
         }
         old = 1
@@ -1767,21 +1803,25 @@ _dfm_smoke_scan() {
       if (blank) { gap = 1 }
       if (unsafe) { splitSource = 1 }
       if (blank || unsafe) { emit(""); return }
-      usable = 1
       twice = whole && stage != "" && index(stages, ":" stage ":")
       emit("shared", twice && continued)
       if (twice) { emit(stage) }
     }
-    function flush(   i) {
+    function flush(   i, at, op) {
       if (!nb) { return }
-      if (count && toupper(word[1]) == "COPY") { copyArgs(); return }
+      at = toupper(word[1]) == "ONBUILD" ? 2 : 1
+      op = at <= count ? toupper(word[at]) : ""
+      if (op == "COPY" || op == "ADD") {
+        copyArgs(at+1, at == 1 && op == "COPY")
+        return
+      }
+      if (op == "RUN") { mountSources(at+1) }
       if (count && toupper(word[1]) == "FROM") {
         stage = ""
         for (i = 2; i < count; i++) {
           if (toupper(word[i]) == "AS") { stage = word[i+1] }
         }
       }
-      otherReference(logical)
       emit("")
     }
     BEGIN {
@@ -1815,7 +1855,6 @@ _dfm_smoke_scan() {
       }
       flush()
       count = nb = blank = attached = 0
-      logical = ""
     }
     END {
       flush()
@@ -1824,13 +1863,14 @@ _dfm_smoke_scan() {
       protectedTree = retired == "test/smoke" && !original && other
       if (mode == "detect") { exit !(trigger && found) }
       if (mode == "plan") {
-        if (!trigger || !found) { print "skip" }
+        if (retired == "test/smoke" && gap) { print "gap" }
+        else if (!trigger || !found) { print "skip" }
         else if (protectedTree) { print "protect" }
         else { print "rewrite" }
       }
       if (mode == "blank") { exit !gap }
       if (mode == "split") { exit !splitSource }
-      if (mode == "move") { exit !(trigger && !protectedTree && (!gap || usable)) }
+      if (mode == "move") { exit !(trigger && !protectedTree && !gap) }
     }
   ' "$1"
 }
@@ -1865,6 +1905,10 @@ _dfm_smoke_rewrite() {
   _plan="$(_dfm_smoke_scan "$1" "$2" plan)" || return 1
   case "${_plan}" in
     skip) return 0 ;;
+    gap)
+      _log_warn upgrade dockerfile_needs_manual_fix "display=  Remove blank continuation lines from the ${_retired}/ COPY and re-run. Nothing was rewritten (${_ref})"
+      return 0
+      ;;
     protect)
       _log_warn upgrade dockerfile_needs_manual_fix "display=  Other Dockerfile instructions still use test/smoke/. Update these references by hand before migrating ($5)"
       return 0
