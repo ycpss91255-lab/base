@@ -98,3 +98,12 @@ _run_step() {
   assert_success
   assert_output --partial 'under Removed'
 }
+
+@test "self-test.yaml: the changelog step is given the token, the repo and the number of its own PR (base#3280)" {
+  run _step .env.GH_TOKEN
+  assert_output '${{ github.token }}'
+  run _step .env.REPO
+  assert_output '${{ github.repository }}'
+  run _step .env.PR_NUMBER
+  assert_output '${{ github.event.pull_request.number }}'
+}
