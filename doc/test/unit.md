@@ -4082,7 +4082,7 @@ the file's bottom guard and are pinned separately.
 | `the orchestrator ships with the executable bit set (#945)` | Its four runtime siblings are 644 because they are sourced; this one is executed. The Dockerfile's `COPY --chmod=0755` hides a committed 644, so nothing in a normal build goes red -- the file is simply not runnable from the subtree, and any consumer path that stops going through that COPY inherits an exit 126 |
 | `the shared smoke baseline asserts the orchestrator's in-image path (#945)` | Joins the two files nothing else joins -- it reads the ENTRYPOINT out of the shipped Dockerfile and requires the shared build-time baseline to name that same path. Without it the half the container actually starts is asserted by nothing, and a dropped runtime-directory COPY stays invisible until a real container fails to come up |
 
-### test/bats/unit/env_emit_spec.bats (29)
+### test/bats/unit/env_emit_spec.bats (43)
 
 Mirrors `lib/env_emit.sh`. `write_env` (.env contents + SETUP_* metadata,
 SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
@@ -4118,6 +4118,20 @@ SSH X11 `XAUTHORITY` override #321) and `_scaffold_env_overlay` idempotency.
 | `write_container_env emits env.toml [environment] entries under a service env header (#1135)` | ADR-37 splits service runtime env into env.toml. The emitter must produce a headed section so the operator can see which file each block came from, and each key must land single-quoted (the same format _emit_env_file_line uses for setup.toml entries). |
 | `write_container_env omits the service env section when the parameter is empty (#1135)` | An empty service_env_str means the repo carries no env.toml entries. The section header must not appear -- a headed empty block misleads the operator into thinking the file was read but had nothing. |
 | `write_container_env emits both infra and service env sections (#1135)` | The two env sources (setup.toml infra + env.toml service) and the watchdog block must coexist in one .env file. A merge bug would drop one source or intermingle their headers. |
+| `write_env keeps ordinary .env.generated output byte-identical except timestamps (#2960)` | - |
+| `write_env and _load_env round-trip spaces, backticks, command substitution and Chinese without execution (#2960)` | - |
+| `write_env round-trips WS_PATH with quotes, dollar, hash, backslash, tilde and trailing space via _load_env (#2960)` | - |
+| `write_env round-trips custom values with special characters across user and build settings (#2960)` | - |
+| `write_container_env expands double-quoted .env.generated values without extra quotes or escapes (#2960)` | - |
+| `write_env keeps empty values and ordinary punctuation unquoted (#2960)` | - |
+| `write_container_env inserts WS_PATH verbatim when the path holds references, double backslashes or ampersands (#2960)` | - |
+| `write_container_env resolves unquoted mirror references from earlier cache entries` | - |
+| `write_container_env keeps multiline shell values from adding container variables` | - |
+| `write_container_env resolves dotted and hyphenated environment keys` | - |
+| `write_container_env ignores exported shell values when resolving unquoted cache entries` | - |
+| `write_env writes TZ and APT values holding both a reference and a space verbatim` | - |
+| `write_container_env expands unescaped references inside quoted cache values` | - |
+| `write_container_env keeps outer quotes of cache values holding unescaped quotes or backslashes` | - |
 
 ### test/bats/unit/env_generated_claim_spec.bats (14)
 
@@ -5555,7 +5569,7 @@ the hosted hang is established only by its timeout and the log gaps
 | `kcov shard: a concurrent shard's kcov writes no stderr, and no output line reaches 1 KiB` | kcov echoes every marker-less trace line to its stderr, and on CI that stderr is the step's output -- megabyte lines a hosted runner masks at quadratic cost (base#1414). The fragments are not only the payload: a split record leaves a lone tail, and a multi-line record leaves lines of any length. So the assertion reads each slice's RAW stderr, not the bounded tail the driver replays, and admits 0 B of it; the driver's own output must also hold no line of 1 KiB or more. |
 | `kcov shard: a concurrent shard covers exactly the lines a serial run covers` | kcov credits only the FIRST marker on an interleaved line, so a shared pipe loses lines that ran with every test green. The concurrent shard's covered set must equal a serial run's, line for line. |
 
-### test/bats/unit/lib_spec.bats (93)
+### test/bats/unit/lib_spec.bats (94)
 
 | Test | Description |
 |------|-------------|
@@ -5652,6 +5666,7 @@ the hosted hang is established only by its timeout and the log gaps
 | `_print_config_summary conf_missing hint is translated (zh-TW)` | - |
 | `no lib module declares a variable the generated .env already names (base#1177)` | base#1177 put a `GPU_CAPABILITIES` array in the lib tree and measured what that costs: `_lib.sh` loads env_emit.sh and config_summary.sh into ONE process alongside every other module, and `.env` carries a variable of that exact name, so the array shadowed the operator's value and `${GPU_CAPABILITIES:--}` read back `gpu` -- the array's first element -- whatever the configuration said. Nothing failed; the summary just printed a different list. The population is DERIVED from the names env_emit.sh actually writes rather than listed here, because a guard naming today's twenty-four passes forever while the next emitted name is taken by a module variable (base#1089 / base#1090 / base#1214). The probe runs with those names cleared from the environment, so what it finds is what the TREE declares. |
 | `_summary_dump_section groups by the registry, not by the first dot (base#1185)` | base#1185 -- the splitter call the original blast-radius analysis missed; a wrong split here is a wrong SUMMARY, which no exit status reports |
+| `_env_file_value decodes double-quoted and escaped values from .env.generated (#2960)` | - |
 
 ### test/bats/unit/lint_bare_stderr_spec.bats (10)
 
@@ -6812,7 +6827,7 @@ here with no daemon.
 | `tool image digest: a caller's own INT handler still decides the exit and no temp dir is left (base#2783)` | - |
 | `tool image digest: a caller's own TERM handler still decides the exit and no temp dir is left (base#2783)` | - |
 
-### test/bats/unit/project_reclaim_spec.bats (44)
+### test/bats/unit/project_reclaim_spec.bats (57)
 
 | Test | Description |
 |------|-------------|
@@ -6860,6 +6875,19 @@ here with no daemon.
 | `an image whose DEAD checkout path contains a newline IS retired` | the pair to the case above. Read wrongly in either direction the rule is broken, so both directions are pinned. |
 | `an unreadable image listing retires nothing` | read as "nothing is labelled", a failed listing turns a broken daemon connection into a reason to delete. |
 | `a dry run names the image it would retire and removes nothing` | the mode an operator uses to check the rule before trusting it with the removal, so it must name the victim rather than only counting it. |
+| `prune keeps a network behind a closed parent and reports one uncertain path` | - |
+| `prune keeps an image behind a closed parent and reports one uncertain path` | - |
+| `prune keeps both artifacts behind a closed ancestor` | - |
+| `prune keeps both artifacts for a dangling checkout link` | - |
+| `prune keeps both artifacts below a dangling link` | - |
+| `prune dry run reports inaccessible paths without previewing removals` | - |
+| `prune collects missing checkouts below a directory or a regular file` | - |
+| `prune still collects confirmed orphans alongside uncertain paths` | - |
+| `prune keeps both artifacts behind a listable directory it cannot enter` | - |
+| `prune keeps both artifacts behind a closed directory named with a final newline` | - |
+| `prune keeps both artifacts for a dangling checkout link with a trailing slash` | - |
+| `prune collects a missing checkout below an enterable directory it cannot list` | - |
+| `prune keeps the root directory and collects a missing checkout directly below it` | - |
 
 ### test/bats/unit/project_wait_spec.bats (14)
 
@@ -8743,7 +8771,7 @@ rolling tag itself (#697, #1010)
 | `self-test.yaml: mutation-roster passes MUTATION_REQUIRED_JOBS equal to its declared cores (base#2499)` | `just test mutation-required --shard` probes MUTATION_REQUIRED_JOBS rows at once (default 4), so a mutation-roster leg declaring cpu-cores-1 was counted as 1 core while it ran 4 workers. The step passes MUTATION_REQUIRED_JOBS explicitly, and the job declares that same count (base#2499). |
 | `self-test.yaml: mutation-roster declares 4 cores and passes MUTATION_REQUIRED_JOBS 4 (base#2499)` | the literal worked value, independent of the lock above: the roster runs 4 rows at once, so the job declares 4 cores and passes 4 (base#2499). |
 
-### test/bats/unit/setup_cmd_spec.bats (259)
+### test/bats/unit/setup_cmd_spec.bats (263)
 
 Mirrors `lib/setup_cmd.sh`. The git-style subcommand dispatcher and its
 mutating verbs (#49): dispatch (Phase B-1), `set` / `show` / `list` (Phase
@@ -9019,6 +9047,10 @@ isolated `_setup_known_section` / `SCHEMA_SECTIONS` (#561) unit checks.
 | `show tells a dotless spec from a split it could not make (base#1185)` | base#1185 -- the splitter gained a second way to answer non-zero, and `show` was reading both as "this spec names a whole section" |
 | `_setup_conf_check_known reads a layer's tables through config-gen, one run (base#1937)` | base#1937 -- the per-layer declared-table read of _setup_conf_check_known goes through config_gen_tables (the config-gen image's `tables` command), not the bridge's `--tables` view. A docker shim records every argv; one layer check must record one config-gen run whose arguments end `tables --name <layer> -`, and no run carrying `--tables`. |
 | `setup apply resolves each tool image once, before any run (base#1844)` | base#1844 -- each tool image is resolved once per top-level `setup apply`, in the top-level shell, before any $(...) that runs it. toml_bridge_parse / toml_bridge_merge run inside command substitutions, so a memo written there is lost and every call inspected the image again. Expected, from the issue's acceptance: 2 inspects (one per image, 12 hex tag each), both before the first `docker run`; the run counts do not move (measured on main after #1937: 13 inspects, 12 bridge runs, 2 config-gen runs on this two-layer layout, not the 15 / 14 / 2 the issue assumed). |
+| `apply writes reloadable WS_PATH and expanded container env for special-character workspace paths (#2960)` | - |
+| `apply recovers from legacy unquoted .env.generated with single quote (#2960)` | - |
+| `apply recovers from legacy unquoted dollar-HOME in WS_PATH (#2960)` | - |
+| `apply keeps spaced, backtick, command-sub and Chinese workspace paths without running them (#2960)` | - |
 
 ### test/bats/unit/setup_compose_handover_spec.bats (32)
 
