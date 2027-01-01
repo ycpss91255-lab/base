@@ -464,3 +464,18 @@ _sweep() {
     _assert_retained "${REF}" 'inspect|metadata|image (facts|data)|read .*image'
   done
 }
+
+@test "prune reports how many images it scanned kept and could not inspect (base#1598)" {
+  _gone_image unreadable
+  DOCKER_FAIL=image-inspect _prune
+  _assert_removed
+  assert_line --regexp '1 (labelled |labeled )?image|scanned[ =:]+1'
+  assert_line --regexp '1 .*unreadable|1 .*could not|unreadable[ =:]+1|failed[ =:]+1|could not read 1'
+  LOG_FORMAT=json DOCKER_FAIL=image-inspect _prune
+  assert_line --regexp '"reclaim_image_scan".*"(unreadable|failed|inspect_failed)"[ ]*:[ ]*"?1'
+  _image alice/live:devel "${RUNNER}"
+  _prune --dry-run
+  assert_success
+  assert_line --regexp '2 (labelled |labeled )?image|scanned[ =:]+2'
+  assert_line --regexp 'keeping 1|1 kept|kept[ =:]+1|1 retained'
+}
