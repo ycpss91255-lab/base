@@ -4577,3 +4577,9 @@ _check_smoke_copy() {
     _check_smoke_copy "${_copy}${_other}" "${_copy/@old/@new/shared}${_other}" protect
   done
 }
+
+@test "smoke COPY retains missing newline and rewrites directory plus file (#3129)" {
+  _check_smoke_copy 'COPY @old/a.bats /a' 'COPY @new/shared/a.bats /a'
+  _check_smoke_copy $'COPY @old/ @old/a.bats /out/\n' $'COPY @new/shared/ @new/shared/a.bats /out/\n'
+  _check_smoke_copy $'RUN echo \\\n\nCOPY @old/a.bats /a\n'
+}

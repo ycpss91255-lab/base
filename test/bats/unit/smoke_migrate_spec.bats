@@ -407,3 +407,18 @@ _check_smoke_move() {
   _input=$'COPY test/smoke/a.bats /a\nADD test/smoke/ /b/\n'
   _check_smoke_move "${_input}" "${_input/test\/smoke/test/bats/smoke/shared}"
 }
+
+@test "smoke tree declines a RUN continuation and preserves both conflicting files (#3129)" {
+  local _input=$'RUN echo \\\n\nCOPY test/smoke/a.bats /a\n'
+  _check_smoke_move "${_input}" "${_input}" decline
+  _seed_flat a
+  mkdir -p "${TEMP_DIR}/test/bats/smoke/shared"
+  printf 'COPY test/smoke/a.bats /a\n' > "${TEMP_DIR}/Dockerfile"
+  printf 'existing\n' > "${TEMP_DIR}/test/bats/smoke/shared/a.bats"
+  cp -R "${TEMP_DIR}/test" "${TEMP_DIR}/before"
+  run bash -c "$(_src_both); _migrate_smoke_tree '${TEMP_DIR}'"
+  assert_success
+  assert_output --partial 'MIGRATION DECLINED for a.bats'
+  diff -u "${TEMP_DIR}"/{before,test}/smoke/a.bats
+  diff -u "${TEMP_DIR}"/{before,test}/bats/smoke/shared/a.bats
+}
