@@ -1,6 +1,6 @@
 # Integration Tests
 
-Integration specs under `test/bats/integration/`: **898 tests**.
+Integration specs under `test/bats/integration/`: **914 tests**.
 
 > Part of the `just test` self-test suite — what runs in the `Self Test`
 > CI job. See [TEST.md](TEST.md) for the index across all test levels and
@@ -1227,7 +1227,7 @@ between the two.
 | `s93: the mount golden holds the issue's six results` | the worked results come from the issue, not from the shell. |
 | `s93: the mount golden has as many lines as the corpus` | one golden line per corpus line, or a spec is unpinned. |
 
-### test/bats/integration/deploy_bundle_flow_spec.bats (8)
+### test/bats/integration/deploy_bundle_flow_spec.bats (24)
 
 The field-deploy generator end-to-end across components (ADR-00000023): a
 fixture repo (repo-root `setup.toml`, a Dockerfile with a `runtime` stage, a
@@ -1248,6 +1248,22 @@ resolved-compose -> bundle-files wiring as a flow.
 | `deploy flow: [environment] is baked as ENV into a stage that is not named runtime (#840)` | - |
 | `deploy flow: the README names the versioned image + the tunable config workflow (field-deploy)` | README template |
 | `deploy flow: a work dir outside TMPDIR is refused, not removed (base#1661)` | work-dir rm guard (base#1661) |
+| `deploy flow: re-running deploy keeps existing .env.local content and mode (#2851)` | - |
+| `deploy flow: re-running deploy backs up modified config/ file and prints backup path (#2851)` | - |
+| `deploy flow: repeated deploy keeps earlier config/ backup and creates a new numbered backup (#2851)` | - |
+| `deploy flow: re-running deploy does not back up an unchanged config/ file (#2851)` | - |
+| `deploy flow: --dry-run does not modify user files or create config/ backups (#2851)` | - |
+| `deploy flow: backup write failure exits non-zero and leaves existing bundle files untouched (#2851)` | - |
+| `deploy flow: generated README documents config/ backup on bundle update (#2851)` | - |
+| `deploy flow: re-running deploy backs up only the config/ file that changed (#2851)` | - |
+| `deploy flow: re-running deploy recreates a missing .env.local template (#2851)` | - |
+| `deploy flow: a failed backup of the other config/ file also leaves every existing file untouched (#2851)` | - |
+| `deploy flow: the built-in fallback README documents config/ backup on bundle update (#2851)` | - |
+| `deploy flow: re-running deploy fails when existing .env.local is a directory (#2851)` | - |
+| `deploy flow: re-running deploy fails when existing .env.local is a broken symlink (#2851)` | - |
+| `deploy flow: re-running deploy keeps a valid .env.local symlink and its target content (#2851)` | - |
+| `deploy flow: mkdir failure on output dir preserves exit code rc=143 (#2851)` | - |
+| `deploy flow: backup path occupied by a directory exits non-zero and leaves existing files untouched (#2851)` | - |
 
 ### test/bats/integration/doc_counts_merge_spec.bats (2)
 
