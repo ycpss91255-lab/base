@@ -1856,7 +1856,7 @@ stubs.
 | `verify-tag-on-main: an unresolvable main ref is refused, not treated as off-main` | The fail-closed property. If main was never fetched the ref does not resolve, and "not an ancestor of nothing" must NOT read as off-main -- it is refused by name so a missing fetch step fails loudly rather than quietly blocking every release or, worse, passing one it never checked. |
 | `verify-tag-on-main: a refusal prints nothing on stdout` | The release step must never mistake a refusal for a pass. A refusal writes to stderr and prints nothing on stdout, so no wiring that keys off this step's stdout can misread it. |
 
-### test/bats/integration/wrapper_compose_dispatch_spec.bats (10)
+### test/bats/integration/wrapper_compose_dispatch_spec.bats (11)
 
 Behaviour-based assertion (#490) that every wrapper routes its `docker
 compose` calls through the `-p`-injecting dispatcher. Reuses the
@@ -1881,5 +1881,6 @@ Docker invocation).
 | `[project] name in setup.local.toml moves BOTH the -p and the emitted name:` | - |
 | `two checkouts of one repo dispatch different projects after a local override` | - |
 | `an unchanged repo keeps the project name it resolved before [project] existed` | - |
+| `build.sh regenerates a compose.yaml written before the checkout label existed (base#1598)` | - |
 
 <!-- /generated -->

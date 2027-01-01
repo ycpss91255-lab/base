@@ -61,6 +61,10 @@ _check_setup_drift() {
   _now_uid="$(id -u)"
 
   local -a _drift=()
+  if [[ -f "${_base}/compose.yaml" ]] && grep -q '^    build:' "${_base}/compose.yaml" &&
+      ! grep -Fq "base.checkout.path: \${BASE_CHECKOUT_PATH:-}" "${_base}/compose.yaml"; then
+    _drift+=("compose.yaml lacks the checkout path label")
+  fi
   [[ -n "${_stored_hash}"    && "${_now_hash}"    != "${_stored_hash}"    ]] \
     && _drift+=("setup.toml modified since last setup")
   [[ -n "${_stored_df_hash}" && "${_now_df_hash}" != "${_stored_df_hash}" ]] \

@@ -151,7 +151,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included d24188c856ed a35e47d7bc88 -->
+<!-- sync: whats-included 158d0c0e82c1 ed1041903331 -->
 ### 含まれるもの
 
 | ファイル | 説明 |
@@ -160,7 +160,7 @@ flowchart LR
 | `script/run.sh` | コンテナを起動（X11/Wayland 対応。`--setup` の意味は `build.sh` と同じ。`--build` で先に `./script/build.sh test` を実行し fresh-clone の CI と同等の検証） |
 | `script/exec.sh` | 実行中のコンテナに入る |
 | `script/stop.sh` | コンテナを停止・削除 |
-| `script/prune.sh` | この repo の dangling image / build cache を削除 |
+| `script/prune.sh` | この repo の dangling image / build cache を削除 · `just docker prune --orphan-projects --dry-run` · 削除済みでディスクが一致し、コンテナや他の checkout が使っていない場合、パスのハッシュが一致する製品イメージを即時削除します。他の名前には `docker rmi` を表示します。`stop` は通知のみです。移動やコピー後は新しい場所で最新版のラッパーを実行しないと再ビルドが必要になる場合があります。 未マウント、アクセス不能、ローカル記録がない場合はネットワークとイメージを残します。更新前のネットワークは手動で削除してください。 |
 | `script/setup_tui.sh` | 対話式 setup.toml エディタ（dialog / whiptail フロントエンド） |
 | `dist/script/docker/wrapper/setup.sh` | システムパラメータを自動検出し `.env` / `.env.generated` + `compose.yaml` を生成 |
 | `dist/script/docker/lib/_lib.sh` | 共通 wrapper ライブラリ（`_load_env`、`_compose`、`_compose_project` など） |

@@ -145,7 +145,7 @@ flowchart LR
     release_worker -->|"tar.gz + zip"| release["GitHub Release"]
 ```
 
-<!-- sync: whats-included d24188c856ed 566642640fc1 -->
+<!-- sync: whats-included 158d0c0e82c1 b252fab857f8 -->
 ### 包含內容
 
 | 檔案 | 說明 |
@@ -154,7 +154,7 @@ flowchart LR
 | `script/run.sh` | 執行容器（支援 X11/Wayland；`--setup` 語意與 `build.sh` 相同；`--build` 會先跑 `./script/build.sh test`，取得與 fresh-clone CI 相同的驗證） |
 | `script/exec.sh` | 進入執行中的容器 |
 | `script/stop.sh` | 停止並移除容器 |
-| `script/prune.sh` | 清理這個 repo 的懸空 image / build cache |
+| `script/prune.sh` | 清理這個 repo 的懸空 image / build cache · `just docker prune --orphan-projects --dry-run` · 確認目錄已刪、磁碟相符且無容器或同名使用者後，立即刪除路徑雜湊相符的產品映像。其他名稱只列出 `docker rmi`。`stop` 只提示。搬移或複製後，先在新位置執行新版 wrapper，否則可能需要重建。 未掛載、無法存取或缺少本機紀錄時保留網路與映像。升級前建立的網路需手動清理。 |
 | `script/setup_tui.sh` | 互動式 setup.toml 編輯器（dialog / whiptail 前端） |
 | `dist/script/docker/wrapper/setup.sh` | 自動偵測系統參數並產生 `.env` / `.env.generated` + `compose.yaml` |
 | `dist/script/docker/lib/_lib.sh` | 共用 helper（`_load_env`、`_compose`、`_compose_project` 等） |

@@ -1094,6 +1094,8 @@ _emit_stage_service() {
       context: ${_ctx_yaml}
       dockerfile: Dockerfile
       target: ${_emit_stage}
+      labels:
+        base.checkout.path: \${BASE_CHECKOUT_PATH:-}
 YAML
     _emit_additional_contexts_block "${_additional_contexts_str}"
     cat <<YAML
@@ -1172,6 +1174,8 @@ YAML
       context: ${_ctx_yaml}
       dockerfile: Dockerfile
       target: ${_emit_stage}
+      labels:
+        base.checkout.path: \${BASE_CHECKOUT_PATH:-}
 YAML
   _emit_additional_contexts_block "${_additional_contexts_str}"
   _emit_build_network_line "${_build_network}"
@@ -1688,6 +1692,8 @@ services:
       context: ${_ctx_yaml}
       dockerfile: Dockerfile
       target: devel
+      labels:
+        base.checkout.path: \${BASE_CHECKOUT_PATH:-}
 YAML
     _emit_additional_contexts_block "${_additional_contexts_str}"
     _emit_build_network_line "${_build_network}"

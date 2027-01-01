@@ -48,6 +48,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   export LOG_FORMAT=text
   load "${BATS_TEST_DIRNAME}/test_helper"
+  load "${BATS_TEST_DIRNAME}/checkout_record_helper"
 
   LIB=/source/dist/script/docker/lib/project_reclaim.sh
 
@@ -59,6 +60,7 @@ setup() {
   DOCKER_REMOVED="${TEMP_DIR}/docker-removed"
   GIT_WORKTREES="${TEMP_DIR}/git-worktrees"
   export DOCKER_STATE DOCKER_CALLS DOCKER_REMOVED GIT_WORKTREES
+  export XDG_STATE_HOME="${TEMP_DIR}/state"
   : > "${DOCKER_STATE}"
   : > "${DOCKER_CALLS}"
   : > "${DOCKER_REMOVED}"
@@ -211,6 +213,7 @@ _project() {
 
 # _net <id> <checkout path> <age seconds> -- a network row for a checkout.
 _net() {
+  _leave_checkout_record "${2//\\n/$'\n'}" "$(_project "${2}")-smoke"
   printf 'network|%s|%s_default|%s|%s|%s\n' \
     "${1}" "$(_project "${2}")" "$(_project "${2}")" "${3}" "${2}"
 }
@@ -223,7 +226,18 @@ _reclaim() {
 # the provenance label. The empty project field is deliberate: nothing in
 # the image rule reads it, and the proof is the path.
 _img() {
+  _leave_checkout_record "${2//\\n/$'\n'}" "${1%:*}"
   printf 'image|%s|%s||%s|%s\n' "${1//[^a-z0-9]/}" "${1}" "${3}" "${2}"
+}
+
+_build_then_delete_checkout() {
+  mkdir -p "${1}"
+  FILE_PATH="${1}" PROJECT_NAME=base-deadbeef1234 bash -c '
+    set -euo pipefail
+    source /source/dist/script/docker/lib/_lib.sh
+    _compose_project build smoke
+  '
+  rm -rf "${1}"
 }
 
 # ── the derivations base's self-test mints artifacts by ────────────────────
@@ -302,6 +316,7 @@ _img() {
   # The pair to the case above: a newline is not a reason to refuse, it is
   # a reason to read the whole field. Read wrongly in EITHER direction the
   # collector is broken, so both directions are pinned.
+  _leave_checkout_record "${TEMP_DIR}/gone"$'\n'newline weird-project-smoke
   printf 'network|n1|weird_default|weird-project|86400|%s\\nnewline\n' \
     "${TEMP_DIR}/gone" > "${DOCKER_STATE}"
   _reclaim
@@ -703,6 +718,7 @@ _tag() {
 # why: the case the whole image rule exists for: 275MB per dead checkout that ran
 # `just test smoke`, which no verb could reclaim before.
 @test "an image whose checkout is gone is retired" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -724,6 +740,7 @@ _tag() {
 # moving or recreating it while its run is in flight -- the one case the
 # existence test cannot see.
 @test "an image inside the grace window is kept" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 60 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -762,6 +779,7 @@ _tag() {
   # `<none>:<none>` has no name that can be removed safely: the id behind
   # it may carry other tags, so `docker rmi <id>` would reach beyond the
   # artifact this rule can prove. The daemon-wide prune clears it.
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "<none>:<none>" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   _reclaim
   assert_success
@@ -778,6 +796,7 @@ _tag() {
   # absent, and absent is what makes an artifact a candidate. The label is
   # read per artifact with the path last, so every byte survives.
   local _live="${TEMP_DIR}/line1"$'\n'"line2"
+  _build_then_delete_checkout "${TEMP_DIR}/line1"
   mkdir -p "${_live}"
   printf 'image|i9|base-deadbeef1234-smoke:latest||86400|%s\\nline2\n' \
     "${TEMP_DIR}/line1" > "${DOCKER_STATE}"
@@ -792,6 +811,7 @@ _tag() {
 @test "an image whose DEAD checkout path contains a newline IS retired" {
   # The pair to the case above: read wrongly in either direction the rule
   # is broken, so both directions are pinned.
+  _build_then_delete_checkout "${TEMP_DIR}/gone"$'\n'"line2"
   printf 'image|i9|base-deadbeef1234-smoke:latest||86400|%s\\nline2\n' \
     "${TEMP_DIR}/gone" > "${DOCKER_STATE}"
   _reclaim
@@ -803,6 +823,7 @@ _tag() {
 # why: read as "nothing is labelled", a failed listing turns a broken daemon
 # connection into a reason to delete.
 @test "an unreadable image listing retires nothing" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   DOCKER_FAIL_IMAGES=1 run bash -c "source ${LIB}; _reclaim_orphan_projects 6h"
   assert_failure
@@ -813,6 +834,7 @@ _tag() {
 # why: the mode an operator uses to check the rule before trusting it with the
 # removal, so it must name the victim rather than only counting it.
 @test "a dry run names the image it would retire and removes nothing" {
+  _build_then_delete_checkout "${TEMP_DIR}/gone"
   _img "base-deadbeef1234-smoke:latest" "${TEMP_DIR}/gone" 86400 > "${DOCKER_STATE}"
   DRY_RUN=true run bash -c "source ${LIB}; DRY_RUN=true _reclaim_orphan_projects 6h"
   assert_success

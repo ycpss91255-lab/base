@@ -141,6 +141,7 @@ _env_checked_line() {
 
 _load_env() {
   local _le_file="${1:?_load_env requires an env file path}" _le_line _le_key="" _le_value=""
+  local _le_context="${3-}"
   set -- "${1}" "${2-}" 0 ""
   # shellcheck disable=SC2094
   while LC_ALL=C IFS= read -r _le_line || [[ -n "${_le_line}" ]]; do
@@ -158,6 +159,7 @@ _load_env() {
       _env_checked_line "${_le_file}" "${_le_line}" _le_key _le_value || return 1
     fi
     [[ -n "${_le_key}" ]] || continue
+    [[ "${_le_context}" != prune || "${_le_key}" != FILE_PATH ]] || continue
     export "${_le_key}=${_le_value}" || return 1
   done < "${_le_file}" || return 1
   if [[ -n "${2}" ]]; then

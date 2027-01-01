@@ -1523,6 +1523,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel
+      labels:
+        base.checkout.path: ${BASE_CHECKOUT_PATH:-}
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1573,6 +1575,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: devel-test
+      labels:
+        base.checkout.path: ${BASE_CHECKOUT_PATH:-}
     image: ${DOCKER_HUB_USER:-local}/myrepo:test
     stdin_open: false
     tty: false
@@ -1584,6 +1588,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: headless
+      labels:
+        base.checkout.path: ${BASE_CHECKOUT_PATH:-}
       network: host
       args:
         APT_MIRROR_UBUNTU: ${APT_MIRROR_UBUNTU:-archive.ubuntu.com}
@@ -1624,4 +1630,26 @@ networks:
 GOLDEN
   run diff -u "${TEMP_DIR}/expected.yaml" "${COMPOSE_OUT}"
   assert_success
+}
+
+@test "generate_compose_yaml labels every build block with the checkout path compose is handed (base#1598)" {
+  local _extras=() _svc
+  cat > "${TEMP_DIR}/Dockerfile" <<'DOCK'
+FROM scratch AS sys
+FROM sys AS devel
+FROM devel AS devel-test
+FROM devel AS headless
+DOCK
+  cat > "${TEMP_DIR}/setup.toml" <<'CONF'
+["stage:headless"]
+"gui.mode" = "off"
+CONF
+  generate_compose_yaml "${COMPOSE_OUT}" "myrepo" \
+    "false" "false" "0" "gpu" _extras
+  run yq '.services.test.extends.service, .services.headless.extends' "${COMPOSE_OUT}"
+  assert_output $'devel\nnull'
+  for _svc in devel test headless; do
+    run yq ".services.${_svc}.build.labels.\"base.checkout.path\"" "${COMPOSE_OUT}"
+    assert_output '${BASE_CHECKOUT_PATH:-}'
+  done
 }

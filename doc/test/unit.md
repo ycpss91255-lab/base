@@ -2098,7 +2098,7 @@ whole ~900-line generator and grepping its YAML output.
 | `_emit_stage_service: override stage GPU resolution emits deploy reservation` | standalone GPU |
 | `_yaml_dq wraps a value as a double-quoted scalar, escaping \ then " (#698)` | YAML scalar quoting |
 
-### test/bats/unit/compose_emit/gen_spec.bats (93)
+### test/bats/unit/compose_emit/gen_spec.bats (94)
 
 Covers `generate_compose_yaml` conditional output: AUTO-GENERATED header,
 baseline workspace volume, network/ipc/privileged env-var references,
@@ -2204,6 +2204,7 @@ standalone shapes, absent on any `*-test` stage).
 | `generate_compose_yaml names the invalid restart value when a non-deployable stage with overrides comes first (base#2148)` | - |
 | `generate_compose_yaml: runtime stage inherits device propagation from devel (#450 P3)` | - |
 | `generate_compose_yaml per-stage emit is byte-identical via _resolve_docker_flags (#505 golden master)` | byte-identical golden |
+| `generate_compose_yaml labels every build block with the checkout path compose is handed (base#1598)` | - |
 
 ### test/bats/unit/compose_emit/hostname_spec.bats (5)
 
@@ -3980,6 +3981,64 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: idempotent — second run leaves the file unchanged (#604)` | Idempotency |
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
+
+### test/bats/unit/downstream_image_reclaim_spec.bats (53)
+
+| Test | Description |
+|------|-------------|
+| `_compose_project hands compose the physical path of its own checkout, whatever the caller exported (base#1598)` | - |
+| `_compose_project keeps one record per checkout and writes none on a dry run (base#1598)` | - |
+| `_compose_project keeps the record under HOME when XDG_STATE_HOME is unset (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout sat on another mount point (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout sat on another filesystem (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose parent directory it may not enter (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose checkout has no record (base#1598)` | - |
+| `prune --orphan-projects keeps an image whose record is damaged (base#1598)` | - |
+| `prune --orphan-projects keeps every tag of an image a container uses, running or stopped (base#1598)` | - |
+| `prune --orphan-projects keeps the image when it cannot ask which containers use it (base#1598)` | - |
+| `prune --orphan-projects keeps an image another checkout's record also names (base#1598)` | - |
+| `prune --orphan-projects keeps an image named by a record it cannot rule out (base#1598)` | - |
+| `prune --orphan-projects only lists an image whose name does not prove its checkout (base#1598)` | - |
+| `a moved checkout keeps its image once a wrapper ran at the new path (base#1598)` | - |
+| `the scoped reclaim keeps a smoke image whose checkout has no record (base#1598)` | - |
+| `the scoped reclaim keeps a smoke image whose checkout sat on another mount point (base#1598)` | - |
+| `stop removes no downstream image and prints one line with the count, size and command (base#1598)` | - |
+| `stop prints no hint when only an unproven image is left (base#1598)` | - |
+| `stop keeps its exit status when the image queries fail (base#1598)` | - |
+| `prune --orphan-projects removes a proven image at once and prints its name, size and path (base#1598)` | - |
+| `prune --orphan-projects removes an image whose other record is a deleted checkout too (base#1598)` | - |
+| `prune --orphan-projects --dry-run names exactly what the real run removes (base#1598)` | - |
+| `prune --orphan-projects keeps an image unless it may both read and enter the parent directory (base#1598)` | - |
+| `prune --orphan-projects offers no command for an unproven image that may still be wanted (base#1598)` | - |
+| `a moved checkout keeps its image when stop is the first wrapper run at the new path (base#1598)` | - |
+| `stop counts only the images prune would remove (base#1598)` | - |
+| `prune ignores DRY_RUN in generated settings during preview (base#1598)` | - |
+| `prune honors explicit grace over generated settings (base#1598)` | - |
+| `generated settings cannot opt into tool tag cleanup (base#1598)` | - |
+| `automatic prune skips products but scans networks and retires old smoke (base#1598)` | - |
+| `prune explains inaccessible parents in preview and manual runs (base#1598)` | - |
+| `prune explains uncertain storage and missing records but stop stays quiet (base#1598)` | - |
+| `prune explains failed container and image queries on both runs (base#1598)` | - |
+| `prune reports how many images it scanned kept and could not inspect (base#1598)` | - |
+| `prune warns once about damaged or unknown records and keeps products (base#1598)` | - |
+| `prune continues network and tool cleanup when checkout state cannot be written (base#1598)` | - |
+| `automatic reclaim respects custom smoke grace and checkout evidence (base#1598)` | - |
+| `interrupted record writes do not block proven removals (base#1598)` | - |
+| `one prune reads each checkout record only once across images (base#1598)` | - |
+| `prune keeps a proven image when its records are readable but not writable (base#1598)` | - |
+| `prune explains an image whose size alone cannot be read (base#1598)` | - |
+| `project prune protects the expanded quoted image name (base#1598)` | - |
+| `project prune clears inherited image name without replacing the existing claim (base#1598)` | - |
+| `project prune rejects malformed settings before deletion or record replacement (base#1598)` | - |
+| `project prune honors both previous and current claims in preview and execution (base#1598)` | - |
+| `project prune explains a nonempty relative checkout label in both modes (base#1598)` | - |
+| `project prune keeps the image an earlier record claims after the image name is cleared (base#1598)` | - |
+| `project prune protects the local image name when the owner is cleared despite caller value (base#1598)` | - |
+| `project preview stops on malformed settings before naming any image (base#1598)` | - |
+| `project prune explains a checkout path that is now a broken link (base#1598)` | - |
+| `automatic prune exports generated settings to hooks while keeping caller mode and grace (base#1598)` | - |
+| `manual prune exports generated settings but keeps the default mode and grace and its own count (base#1598)` | - |
+| `the image sweep refuses an empty grace and keeps a recent smoke image (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
@@ -6921,7 +6980,7 @@ here with no daemon.
 | `test.sh --await-project refuses when the project is still held` | the flag is only worth having if its verdict reaches the caller; a query that always exits 0 would let system and smoke run into the wedge. |
 | `system, smoke and acceptance all ask before they build` | none of them goes through the dispatcher, so none inherits the question. They are the flows most likely to leave a container behind; acceptance joined them when it became a local recipe (base#1409). |
 
-### test/bats/unit/prune_sh_spec.bats (61)
+### test/bats/unit/prune_sh_spec.bats (70)
 
 Unit tests for the new `script/docker/prune.sh` wrapper (#319) — atomic
 docker garbage cleanup with conservative per-target `--filter until=`
@@ -7042,6 +7101,15 @@ fallback is present.
 | `prune.sh --all still fails on any other prune error (base#2329)` | 只有 `a prune operation is already running` 是「別人正在 prune」； 其他錯誤（這裡是 daemon 連不上）仍然是真的失敗，行為維持原樣：結束碼 非 0、不印 skipped notice、錯誤訊息照常出現在 stderr。 |
 | `prune.sh --help -- --lang zh-TW: --lang after -- does not localise usage (base#2568)` | AC4 -- a --lang after `--` is not the wrapper's. |
 | `prune.sh --help --lang zh-TW: wrapper --lang still localises usage (base#2568 regression)` | AC3 -- --help before the wrapper's own --lang still localises usage. |
+| `worktree prune respects an exported quoted workspace with expansion and escapes (base#1598)` | - |
+| `worktree prune refuses an explicitly empty workspace despite caller value (base#1598)` | - |
+| `worktree prune ignores caller owner when explicitly cleared (base#1598)` | - |
+| `worktree prune rejects malformed settings before scanning (base#1598)` | - |
+| `worktree preview reads quoted settings without letting them override its options (base#1598)` | - |
+| `worktree prune queries the configured daemon and leaves default daemon images alone (base#1598)` | - |
+| `worktree prune keeps an image in the workspace selected by the pre-prune hook (base#1598)` | - |
+| `prune stops before any cleanup when the pre-prune hook leaves malformed settings (base#1598)` | - |
+| `worktree prune exports settings without letting them add targets or widen its options (base#1598)` | - |
 
 ### test/bats/unit/publish_worker_yaml_spec.bats (44)
 
@@ -12108,6 +12176,25 @@ overlay; writes no override)
 | `setup_tui.sh -h still exits 0 (base#2543)` | - |
 | `setup_tui.sh --help still exits 0 (base#2543)` | - |
 | `setup_tui.sh pre/post hooks receive the wrapper's original argv (base#2540)` | - |
+
+### test/bats/unit/unmounted_reclaim_spec.bats (14)
+
+| Test | Description |
+|------|-------------|
+| `prune keeps what an unmounted disk held when its mount point is gone too (base#1598)` | - |
+| `prune keeps what an unmounted disk held when its empty mount point is left (base#1598)` | - |
+| `prune keeps what a disk held when another disk is mounted in its place (base#1598)` | - |
+| `prune tells disks apart by device number when the filesystem id reads zero (base#1598)` | - |
+| `prune keeps what a disk holds while reading it returns an error (base#1598)` | - |
+| `prune keeps what a silent disk holds and still finishes within 30 seconds (base#1598)` | - |
+| `prune keeps a network that has no checkout record and says why (base#1598)` | - |
+| `a damaged record keeps its own network and not the network of another checkout (base#1598)` | - |
+| `stop and automatic prune count uncertain networks without naming them (base#1598)` | - |
+| `below a directory it may enter but not list prune collects the network and smoke image only (base#1598)` | - |
+| `only the targets that read generated settings use the configured daemon (base#1598)` | - |
+| `generated settings do not change how many tooling tags the caller keeps (base#1598)` | - |
+| `test.sh records the labelled checkout before it asks compose for anything (base#1598)` | - |
+| `test.sh only warns when it cannot record the checkout (base#1598)` | - |
 
 ### test/bats/unit/upgrade_migration_reachability_spec.bats (5)
 

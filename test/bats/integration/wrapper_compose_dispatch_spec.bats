@@ -205,3 +205,13 @@ teardown() {
   run grep -Fx "PROJECT_NAME=${_hub}-${_img}" "${REPO_DIR}/.env.generated"
   assert_success
 }
+
+@test "build.sh regenerates a compose.yaml written before the checkout label existed (base#1598)" {
+  yq -i 'del(.services[].build.labels)' "${REPO_DIR}/compose.yaml"
+  run grep -F 'base.checkout.path' "${REPO_DIR}/compose.yaml"
+  assert_failure
+  run bash "${REPO_DIR}/build.sh" --dry-run
+  assert_success
+  run grep -F 'base.checkout.path: ${BASE_CHECKOUT_PATH' "${REPO_DIR}/compose.yaml"
+  assert_success
+}

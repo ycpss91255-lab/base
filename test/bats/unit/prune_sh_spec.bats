@@ -866,3 +866,147 @@ EOS
   assert_success
   assert_output --partial "顯示此說明"
 }
+
+@test "worktree prune respects an exported quoted workspace with expansion and escapes (base#1598)" {
+  mkdir -p "${TEMP_DIR}/live ws/worktree/repo-99"
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  printf '%s\n' 'ROOT_DIR="${TEMP_DIR}"' 'export WS_PATH="${ROOT_DIR}"/live\ ws # active' >> "${SANDBOX}/.env.generated"
+  export TEMP_DIR DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "No worktree orphans found."
+}
+
+@test "worktree prune refuses an explicitly empty workspace despite caller value (base#1598)" {
+  export WS_PATH="${TEMP_DIR}/caller" DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${WS_PATH}/worktree"
+  _orphans_setup_stub
+  printf 'WS_PATH=\nDOCKER_HUB_USER=tester\n' > "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure 2
+}
+
+@test "worktree prune ignores caller owner when explicitly cleared (base#1598)" {
+  export DOCKER_HUB_USER=tester USER=other DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${TEMP_DIR}/ws/worktree"
+  _orphans_setup_stub "${TEMP_DIR}/ws"
+  printf 'DOCKER_HUB_USER=\n' >> "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+}
+
+@test "worktree prune rejects malformed settings before scanning (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel" LOG_FORMAT=json
+  printf 'broken line\n' >> "${SANDBOX}/.env.generated"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure
+  assert_output --partial env_line_invalid
+  refute_output --partial prune_worktree_scan
+}
+
+@test "worktree preview reads quoted settings without letting them override its options (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree/repo-99"
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  printf '%s\n' "WS_PATH=\"${TEMP_DIR}/ws\"" 'DRY_RUN=false' 'ASSUME_YES=true' 'WORKSPACE_OVERRIDE=/nonexistent' 'OWNER_OVERRIDE=other' >> "${SANDBOX}/.env.generated"
+  export DOCKER_IMAGES_OUTPUT=$'tester/repo-98:devel\ntester/repo-99:devel'
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans --dry-run
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "tester/repo-98:devel"
+  refute_output --partial "tester/repo-99:devel"
+}
+
+@test "worktree prune queries the configured daemon and leaves default daemon images alone (base#1598)" {
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  unset DOCKER_HOST
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  echo DOCKER_HOST=unix:///configured.sock >> "${SANDBOX}/.env.generated"
+  mv "${BIN_DIR}/docker" "${BIN_DIR}/default-docker"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1" == images && "${DOCKER_HOST:-}" == unix:///configured.sock ]]; then
+  touch "${DOCKER_RMI_LOG}.queried"
+  exit 0
+fi
+exec default-docker "$@"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  [[ -f "${DOCKER_RMI_LOG}.queried" ]]
+}
+
+@test "worktree prune keeps an image in the workspace selected by the pre-prune hook (base#1598)" {
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  export SANDBOX TEMP_DIR DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  mkdir -p "${TEMP_DIR}/live/worktree/repo-99" "${SANDBOX}/script/hooks/pre"
+  cat > "${SANDBOX}/script/hooks/pre/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf 'WS_PATH=%s/live\nDOCKER_HUB_USER=tester\n' "${TEMP_DIR}" > "${SANDBOX}/.env.generated"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/pre/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  assert_output --partial "No worktree orphans found."
+}
+
+_log_docker_calls() {
+  export DOCKER_CALLS="${TEMP_DIR}/docker-calls"
+  : > "${DOCKER_CALLS}"
+  mv "${BIN_DIR}/docker" "${BIN_DIR}/quiet-docker"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DOCKER_CALLS}"
+exec quiet-docker "$@"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+}
+
+@test "prune stops before any cleanup when the pre-prune hook leaves malformed settings (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree" "${SANDBOX}/script/hooks/pre"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  _log_docker_calls
+  export SANDBOX LOG_FORMAT=json DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  cat > "${SANDBOX}/script/hooks/pre/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+echo 'broken line' >> "${SANDBOX}/.env.generated"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/pre/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --images --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_failure
+  assert_output --partial env_line_invalid
+  run grep -w prune "${DOCKER_CALLS}"
+  assert_output ""
+}
+
+@test "worktree prune exports settings without letting them add targets or widen its options (base#1598)" {
+  mkdir -p "${TEMP_DIR}/ws/worktree" "${SANDBOX}/script/hooks/post"
+  _orphans_setup_stub "${TEMP_DIR}/ws" tester
+  _log_docker_calls
+  unset DOCKER_HOST
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  printf '%s\n' DO_NETWORKS=true DO_VOLUMES=true DO_BUILDER=true DO_ORPHAN_PROJECTS=true \
+    DO_TOOL_TAGS=true UNTIL_OVERRIDE=1s REPO_FILTERS=repo ORIG_ARGV=changed \
+    DOCKER_HOST=unix:///configured.sock >> "${SANDBOX}/.env.generated"
+  cat > "${SANDBOX}/script/hooks/post/prune.sh" <<'HOOK'
+#!/usr/bin/env bash
+printf '%s %s\n' "${DOCKER_HOST:-unset}" "$*" > "${TEMP_DIR}/post"
+HOOK
+  chmod +x "${SANDBOX}/script/hooks/post/prune.sh"
+  run bash "${SANDBOX}/prune.sh" --images --until 48h --worktree-orphans --repo other -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  run grep -wE 'prune|network' "${DOCKER_CALLS}"
+  assert_output "image prune -f --filter until=48h"
+  run cat "${TEMP_DIR}/post"
+  assert_output "unix:///configured.sock --images --until 48h --worktree-orphans --repo other -y"
+}

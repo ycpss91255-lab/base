@@ -2,6 +2,31 @@
 
 Part of the [base README](../../README.md). The README keeps a short summary of this topic and links here.
 
+## Reclaiming checkout images
+
+Preview with `just docker prune --orphan-projects --dry-run`. Remove
+`--dry-run` to act on the same selection. For deleted checkouts with matching disk records and no containers or other users of the name, remove product images with a matching path hash immediately. Other names get a `docker rmi` suggestion. `stop` only reports candidates. After moving or copying a checkout, run an updated wrapper there before pruning or you may need to rebuild.
+
+Generated builds receive the physical checkout path in `base.checkout.path`.
+The wrapper reserves `BASE_CHECKOUT_PATH` and overrides any custom build
+argument of the same name with the current checkout's physical path.
+Without the wrapper the label defaults to empty. Empty and missing labels
+are ignored. Each checkout has a record under
+`${XDG_STATE_HOME:-~/.local/state}/base/checkouts`. The nearest existing
+parent must be searchable on the recorded mount and filesystem. Product
+images also require read access to the directory. Networks and smoke
+images keep their grace period. Keep networks and images if the disk is unmounted, access fails or local records are missing. Clean up pre-upgrade networks manually.
+If the filesystem ID is zero, the device number must match. A probe
+times out after five seconds and skips the rest of that mount for this run.
+Stopped containers also count as users. The final name segment must match
+at least eight leading SHA-256 digits of the path, with or without a final
+newline. Smoke images retain their grace period and now require a record.
+
+Local records cover only the current user's checkouts. If another user
+shares an image without building it or keeping a container, the collector
+cannot detect that use. They may need to rebuild the image after pruning.
+Their files are unaffected.
+
 ## Interactive TUI
 
 `just docker setup-tui` (`./script/setup_tui.sh`) opens the main menu. The backend is `dialog` or `whiptail` (when both are missing it prints a `sudo apt install dialog` hint and exits). Cancel / Esc leaves without saving; saving auto-invokes `setup.sh` to regenerate `.env.generated` + `compose.yaml`.

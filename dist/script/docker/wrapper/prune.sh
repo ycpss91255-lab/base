@@ -91,25 +91,18 @@ usage() {
   --builder         清 buildx cache（預設 --filter until=24h）— 釋放大量磁碟
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
                     以下的 scoped reclaim）。--all 是 daemon 全域的大槌，維持原樣。
-  --reclaim         = --orphan-projects --tool-tags。scoped 回收器：只刪能「證明」
-                    屬於已不存在的 base checkout 的東西，因此不需要先判斷這台機器
-                    上還有什麼在跑。注意只有 --orphan-projects 會隨收尾流程
-                    自動跑一次（`just docker stop` 就會跑）；--tool-tags
-                    一律要明確指定。
-  --orphan-projects 刪除「所記錄的 checkout 已不存在」的 compose project network
-                    與該 checkout 專屬的 build image（`<project>-smoke`；共用的
-                    tooling image 沒有這個 label，永遠不會被這裡碰到）。
-                    base 的 compose.yaml 會把 checkout 的絕對路徑寫進兩者的
-                    `base.checkout.path` label；本模式把該路徑讀回來，只有在該路徑
-                    已不存在、沒有 container 附著、且超過保護窗時才刪。任何無法判定
-                    的輸入（沒有這個 label——本機制之前建立的 network 全都如此、label
-                    不是絕對路徑、讀不到建立時間）一律「不動」；docker 讀取失敗則直接
-                    中止、不刪任何東西。
+  --reclaim         = --orphan-projects --tool-tags
+  --orphan-projects 網路與 smoke 映像仍有保護窗，smoke 無本機紀錄時保留。
+                    未掛載、無法存取或缺少本機紀錄時保留網路與映像。升級前建立的網路需手動清理。
+                    base 把 checkout 路徑寫進兩者的 base.checkout.path 標籤。
+                    確認目錄已刪、磁碟相符且無容器或同名使用者後，
+                    立即刪除路徑雜湊相符的產品映像。
+                    其他名稱只列出 `docker rmi`。`stop` 只提示。
+                    搬移或複製後，先在新位置執行新版 wrapper，否則可能需要重建。
   --tool-tags       將本機 `test-tools:<12hex>` image 收斂到「仍存在的 checkout 會解析
                     到的 tag」加上最近 --keep 個。已發布 / 被指定的 tag 永遠不碰。
-  --grace DURATION  --orphan-projects 的保護窗（預設 6h，或 BASE_RECLAIM_GRACE）。
-                    路徑還在本身已經保住正在跑的 checkout；這個窗是留給「路徑因搬移
-                    或重建而短暫不存在」的情況。調大只會刪更少。
+  --grace DURATION  保護窗只適用於網路與 smoke 映像，不適用於產品映像。
+                    預設為 6h，可用 BASE_RECLAIM_GRACE 調整。
   --keep N          --tool-tags 額外保留的最近 tag 數（預設＝仍存在的 checkout 解析出
                     的相異 tag 數，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
@@ -164,25 +157,18 @@ EOF
   --builder         清 buildx cache（默认 --filter until=24h）— 释放大量磁盘
   --all             = --networks --images --builder（不含 --volumes / --worktree-orphans /
                     以下的 scoped reclaim）。--all 是 daemon 全局的大锤，保持原样。
-  --reclaim         = --orphan-projects --tool-tags。scoped 回收器：只删能「证明」
-                    属于已不存在的 base checkout 的东西，因此不需要先判断这台机器
-                    上还有什么在跑。注意只有 --orphan-projects 会随收尾流程
-                    自动跑一次（`just docker stop` 就会跑）；--tool-tags
-                    一律要明确指定。
-  --orphan-projects 删除「所记录的 checkout 已不存在」的 compose project network
-                    与该 checkout 专属的 build image（`<project>-smoke`；共用的
-                    tooling image 没有这个 label，永远不会被这里碰到）。
-                    base 的 compose.yaml 会把 checkout 的绝对路径写进两者的
-                    `base.checkout.path` label；本模式把该路径读回来，只有在该路径
-                    已不存在、没有 container 附着、且超过保护窗时才删。任何无法判定
-                    的输入（没有这个 label——本机制之前创建的 network 全都如此、label
-                    不是绝对路径、读不到创建时间）一律「不动」；docker 读取失败则直接
-                    中止、不删任何东西。
+  --reclaim         = --orphan-projects --tool-tags
+  --orphan-projects 网络与 smoke 镜像仍有保护窗，smoke 无本机记录时保留。
+                    未挂载、无法访问或缺少本机记录时保留网络与镜像。升级前创建的网络需手动清理。
+                    base 把 checkout 路径写进两者的 base.checkout.path 标签。
+                    确认目录已删、磁盘相符且无容器或同名用户后，
+                    立即删除路径哈希相符的产品镜像。
+                    其他名称只列出 `docker rmi`。`stop` 只提示。
+                    移动或复制后，先在新位置执行新版 wrapper，否则可能需要重建。
   --tool-tags       将本机 `test-tools:<12hex>` image 收敛到「仍存在的 checkout 会解析
                     到的 tag」加上最近 --keep 个。已发布 / 被指定的 tag 永远不碰。
-  --grace DURATION  --orphan-projects 的保护窗（默认 6h，或 BASE_RECLAIM_GRACE）。
-                    路径还在本身已经保住正在跑的 checkout；这个窗是留给「路径因搬移
-                    或重建而短暂不存在」的情况。调大只会删更少。
+  --grace DURATION  保护窗只适用于网络与 smoke 镜像，不适用于产品镜像。
+                    默认为 6h，可用 BASE_RECLAIM_GRACE 调整。
   --keep N          --tool-tags 额外保留的最近 tag 数（默认＝仍存在的 checkout 解析出
                     的相异 tag 数，下限 3，或 BASE_TOOL_TAGS_KEEP）。
   --worktree-orphans
@@ -238,31 +224,22 @@ EOF
   --all             = --networks --images --builder（--volumes / --worktree-orphans /
                     以下の scoped reclaim は含まない）。--all は daemon 全体の
                     大きなハンマーで、そのまま変更されません。
-  --reclaim         = --orphan-projects --tool-tags。scoped コレクタ: 既に存在しない
-                    base checkout のものだと「証明」できるものだけを削除するため、
-                    ホスト上で他に何が動いているかを判断する必要がありません。
-                    自動実行されるのは --orphan-projects だけで、終了処理が
-                    これを一度実行します（`just docker stop` がその一つ）。
-                    --tool-tags は常に明示指定が必要です。
-  --orphan-projects 「記録された checkout がもう存在しない」compose project の
-                    network と、その checkout 専用の build image
-                    (`<project>-smoke`; 共有される tooling image はこの label を
-                    持たないため決して触れません) を削除します。base の
-                    compose.yaml が checkout の絶対パスを両方の
-                    `base.checkout.path` label に刻むので、本
-                    モードはそのパスを読み戻し、そこに何も無く、container も付いて
-                    おらず、保護ウィンドウを過ぎている場合にだけ削除します。判定
-                    できない入力（この label が無い——この仕組み以前に作られた
-                    network はすべてそう、label が絶対パスでない、作成時刻が読めない）
-                    はすべて「触れない」。docker の読み取りが失敗した場合は何も削除
-                    せず中止します。
+  --reclaim         = --orphan-projects --tool-tags
+  --orphan-projects ネットワークと smoke には猶予期間があります。記録のない smoke は残します。
+                    未マウント、アクセス不能、ローカル記録がない場合はネットワークとイメージを残します。更新前のネットワークは手動で削除してください。
+                    base は両方の base.checkout.path ラベルに checkout のパスを記録します。
+                    削除済みでディスクが一致し、
+                    コンテナや他の checkout が使っていない場合、
+                    パスのハッシュが一致する製品イメージを即時削除します。
+                    他の名前には `docker rmi` を表示します。
+                    `stop` は通知のみです。
+                    移動やコピー後は新しい場所で最新版のラッパーを実行しないと再ビルドが必要になる場合があります。
   --tool-tags       ローカルの `test-tools:<12hex>` image を、まだ存在する checkout が
                     解決する tag ＋ 直近 --keep 個に収束させます。公開済み / 指定済みの
                     tag は決して触れません。
-  --grace DURATION  --orphan-projects の保護ウィンドウ（既定 6h、または
-                    BASE_RECLAIM_GRACE）。パスが在ること自体が実行中の checkout を
-                    既に守るので、このウィンドウは「移動や再作成でパスが一時的に
-                    消えている」場合のためのものです。大きくすると削除は減るだけです。
+  --grace DURATION  猶予期間はネットワークと smoke イメージだけに適用し、
+                    製品イメージには適用しません。既定は 6h です。
+                    BASE_RECLAIM_GRACE で変更できます。
   --keep N          --tool-tags が追加で保持する直近 tag 数（既定＝まだ存在する
                     checkout が解決する相異なる tag の数、下限 3、または
                     BASE_TOOL_TAGS_KEEP）。
@@ -329,40 +306,24 @@ Options:
                     bigger hammer and stays exactly that: it reasons about
                     the whole machine, so it is for an operator who has
                     judged the machine.
-  --reclaim         = --orphan-projects --tool-tags. The scoped collector:
-                    it removes only what it can PROVE belongs to a base
-                    checkout that no longer exists, so unlike --all it needs
-                    no judgement about what else on this host is in flight.
-                    Only --orphan-projects runs automatically, wherever a
-                    teardown performs an --orphan-projects pass of its
-                    own; `just docker stop` performs one. It acts on that
-                    proof.
-                    --tool-tags is always explicit: no artifact can name all
-                    of a content-shared tag's users, so retiring one rests on
-                    a measurement rather than a proof.
-  --orphan-projects Remove the network AND the per-checkout build image of
-                    every compose project whose RECORDED CHECKOUT IS GONE.
-                    base's compose.yaml stamps the checkout's absolute path
-                    onto both, as `base.checkout.path`; this mode reads that
-                    path back off the artifact and removes it only when
-                    nothing is there, no container is attached to the
-                    project, and the grace window has passed. The image half
-                    covers `<project>-smoke`, tagged after one checkout and
-                    consumed by nothing after its build; the shared tooling
-                    image carries no such label and is never touched here.
-                    Anything it
-                    cannot place -- no such label (which every network made
-                    before this existed lacks, and which is therefore left
-                    to the daemon-wide prune), a label that is not an
-                    absolute path, an unreadable creation time -- is LEFT
-                    ALONE, and a docker read that FAILS aborts without
-                    removing anything.
+  --reclaim         = --orphan-projects --tool-tags
+  --orphan-projects Grace applies to networks and smoke images. Keep smoke images without local records.
+                    Keep networks and images if the disk is unmounted, access fails or local records are missing. Clean up pre-upgrade networks manually.
+                    Base stamps the checkout path onto both artifacts
+                    using the base.checkout.path label.
+                    For deleted checkouts with matching disk records and no
+                    containers or other users of the name, remove product
+                    images with a matching path hash immediately. Other names
+                    get a `docker rmi` suggestion. `stop` only reports
+                    candidates. After moving or copying a checkout, run an
+                    updated wrapper there before pruning or you may need to
+                    rebuild.
   --tool-tags       Retire local `test-tools:<12hex>` images down to the tags
                     a checkout that still exists resolves, plus the --keep
                     most recent. Published / pinned tags (`test-tools:local`,
                     a registry-qualified tag, any other repository) are never
                     touched.
-  --grace DURATION  How recent an artifact must be for --orphan-projects to
+  --grace DURATION  How recent a network or smoke image must be to
                     leave it alone regardless (default 6h, or
                     BASE_RECLAIM_GRACE). A checkout that is there already
                     spares its own network by existing; this window covers a
@@ -448,25 +409,37 @@ _run_prune() {
 
 # ── worktree-orphans prune ───────────────────────────────────────────
 
-# _ensure_env_loaded sources .env once per invocation if it exists. Used by
-# both _resolve_workspace and _resolve_owner so they share the same loaded
-# state. No-op when .env is absent (e.g. fresh sandbox); callers handle the
-# missing-value fallback themselves.
-_ensure_env_loaded() {
-  if [[ "${_PRUNE_ENV_LOADED:-0}" == "1" ]]; then
-    return 0
-  fi
-  _PRUNE_ENV_LOADED=1
-  _load_env_optional "${FILE_PATH}/.env.generated"
+_prune_read_env() {
+  [[ -f "${FILE_PATH}/.env.generated" ]] || return 0
+  local -I ORIG_ARGV DO_NETWORKS DO_IMAGES DO_VOLUMES DO_BUILDER DO_WORKTREE_ORPHANS
+  local -I DO_ORPHAN_PROJECTS DO_TOOL_TAGS GRACE_OVERRIDE KEEP_OVERRIDE WORKSPACE_OVERRIDE
+  local -I OWNER_OVERRIDE REPO_FILTERS UNTIL_OVERRIDE ASSUME_YES DRY_RUN _LANG BUILDKIT_PROGRESS
+  # shellcheck disable=SC2034
+  local -I BASE_RECLAIM_AUTO BASE_RECLAIM_GRACE BASE_TOOL_TAGS_KEEP
+  _load_env "${FILE_PATH}/.env.generated" "" prune
 }
 
-# _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
-#   --workspace flag override, then $WS_PATH from .env (if .env exists).
-# Exits 2 with a hint when neither resolves. Always loads .env so the
-# subsequent _resolve_owner call inherits DOCKER_HUB_USER even when
-# --workspace bypassed the WS_PATH lookup.
+_prune_save_checkout() {
+  local _physical _dir
+  [[ -n "${IMAGE_NAME:-}" ]] || return 0
+  _physical="$(realpath -e -- "${FILE_PATH}" && printf .)" || return 1
+  if [[ "${DRY_RUN:-false}" == true ]]; then
+    _dir="$(_checkout_state_dir)" || return 1
+    [[ ! -e "${_dir}" || ( -d "${_dir}" && -w "${_dir}" && -x "${_dir}" ) ]]
+    return
+  fi
+  _record_checkout "${_physical%$'\n.'}"
+}
+
+_prune_orphan_projects() {
+  local _mode=prune
+  if [[ "${BASE_RECLAIM_AUTO:-}" == true ]]; then
+    _mode=auto
+  fi
+  _reclaim_orphan_projects "${GRACE_OVERRIDE}" "${_mode}" _prune_save_checkout
+}
+
 _resolve_workspace() {
-  _ensure_env_loaded
   if [[ -n "${WORKSPACE_OVERRIDE:-}" ]]; then
     _RESOLVED_WORKSPACE="${WORKSPACE_OVERRIDE}"
     return 0
@@ -485,7 +458,6 @@ _resolve_workspace() {
 #   Username → $USER → `id -un`). Never empty — at minimum $USER /
 #   id -un produce a value, so this function does not exit.
 _resolve_owner() {
-  _ensure_env_loaded
   if [[ -n "${OWNER_OVERRIDE:-}" ]]; then
     _RESOLVED_OWNER="${OWNER_OVERRIDE}"
     return 0
@@ -698,11 +670,6 @@ main() {
         shift
         ;;
       --reclaim)
-        # The scoped collector, both halves. Deliberately NOT folded into
-        # --all: --all reasons about the whole daemon and this reasons only
-        # about what it can prove is base's, so widening --all would make
-        # every existing invocation of it start deleting on a different
-        # rule.
         DO_ORPHAN_PROJECTS=true
         DO_TOOL_TAGS=true
         shift
@@ -782,6 +749,9 @@ main() {
   # pre-prune hook fires after arg parsing + target selection,
   # before any docker prune fires. Skipped under --dry-run.
   _run_pre_hook prune "${ORIG_ARGV[@]+"${ORIG_ARGV[@]}"}" || exit $?
+  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
+    ( _prune_read_env ) || return 1
+  fi
 
   # Resolve per-target until value: --until overrides the per-kind default.
   local _net_until="${UNTIL_OVERRIDE:-10m}"
@@ -830,6 +800,9 @@ main() {
     _run_prune volume ""
   fi
 
+  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
+    _prune_read_env || return 1
+  fi
   if [[ "${DO_WORKTREE_ORPHANS}" == true ]]; then
     _run_worktree_orphans_prune
   fi
@@ -842,9 +815,7 @@ main() {
   # somebody has to remember.
   local _reclaim_rc=0 _summary=""
   if [[ "${DO_ORPHAN_PROJECTS}" == true ]]; then
-    # No root: the sweep reads each artifact's own checkout-path label, so
-    # its answer does not depend on which repository prune.sh was run in.
-    if _reclaim_orphan_projects "${GRACE_OVERRIDE}"; then
+    if _prune_orphan_projects; then
       _summary="orphan projects: completed. "
     else
       _reclaim_rc=$?
