@@ -192,3 +192,31 @@ _orphan() {
     buildx_buildkit_someone-else0 buildx_buildkit_someone-else0_state \
     buildx_buildkit_template-system0 buildx_buildkit_template-system0_state | sort)"
 }
+
+@test "just test system stops the container it started when the recipe is terminated (base#2660)" {
+  export TEST_TOOLS_IMAGE=test-tools:spec COMPOSE_PROJECT_NAME=base-spec XDG_RUNTIME_DIR="${BATS_TEST_TMPDIR}"
+  mock_cmd docker '
+printf "%s\n" "$*" >> "${DAEMON}/calls"
+case "$*" in
+  "compose run "*)
+    while (( $# )); do [[ "$1" == --name ]] && printf "%s" "$2" > "${DAEMON}/name"; shift; done
+    touch "${DAEMON}/started"
+    trap "touch \"${DAEMON}/client_stopped\"; exit 143" TERM
+    sleep 60 & wait ;;
+esac'
+  local _just
+  _just="$(command -v just)"
+  mock_cmd just '[[ "$1" == docker ]] || exec "'"${_just}"'" "$@"'
+  ( cd /source && exec just test system ) > "${DAEMON}/out" 2>&1 3>&- &
+  local _pid=$! _rc=0
+  timeout 60 bash -c 'until [[ -e "${DAEMON}/started" ]]; do sleep 0.1; done'
+  kill -TERM "${_pid}"
+  wait "${_pid}" || _rc=$?
+  run cat "${DAEMON}/calls"
+  assert_output --regexp $'(^|\n)stop '
+  assert [ -s "${DAEMON}/name" ]
+  assert_output --partial "stop --time 60 $(cat "${DAEMON}/name")"
+  assert_line "rm -f $(cat "${DAEMON}/name")"
+  assert_equal "${_rc}" 143
+  timeout 10 bash -c 'until [[ -e "${DAEMON}/client_stopped" ]]; do sleep 0.1; done'
+}
