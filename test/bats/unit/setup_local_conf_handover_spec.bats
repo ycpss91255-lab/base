@@ -242,3 +242,40 @@ _assert_no_values() {
   _assert_one_notice "${_OLD}" "${_NEW}" "in effect" environment.env_1
   _assert_untouched
 }
+
+_assert_four_languages() {
+  local _case="$1" _marker="$2" _lang _text _root="${TEMP_DIR}"
+  local -A _seen=()
+  shift 2
+  for _lang in en zh-TW zh-CN ja; do
+    TEMP_DIR="${_root}/${_lang}"
+    mkdir "${TEMP_DIR}"
+    "${_case}"
+    _ok apply --quiet --lang "${_lang}" "$@"
+    run grep -F -- "${_marker}" <<< "${output}"
+    assert_success
+    assert_output --partial "${_OLD}"
+    _text="${lines[0]#*: }"
+    _text="${_text//"${TEMP_DIR}"/<repo>}"
+    [[ -z "${_seen[${_text}]:-}" ]] \
+      || fail "${_lang} repeats ${_seen[${_text}]}: ${_text}"
+    _seen["${_text}"]="${_lang}"
+  done
+  TEMP_DIR="${_root}"
+}
+
+@test "the conversion notice is written in four languages (base#2853)" {
+  _assert_four_languages _old_shm "${_OLD}.bak"
+}
+
+@test "the notice for a file that cannot be converted is written in four languages (base#2853)" {
+  _assert_four_languages _old_unconvertible resources.shm_size
+}
+
+@test "the notice for both local files is written in four languages (base#2853)" {
+  _assert_four_languages _both environment.env_1
+}
+
+@test "the --output notice is written in four languages (base#2853)" {
+  _assert_four_languages _old_shm resources.shm_size --output "${BATS_TEST_TMPDIR}/out"
+}
