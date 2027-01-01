@@ -3954,11 +3954,13 @@ thin wrappers over the shared `_sync_managed_entries` mechanism.
 | `_sync_dockerignore: marker added only once across re-syncs (#604)` | Single-marker invariant |
 | `_sync_dockerignore: file without trailing newline gets one before append (#604)` | Trailing-newline guard |
 
-### test/bats/unit/downstream_image_reclaim_spec.bats (1)
+### test/bats/unit/downstream_image_reclaim_spec.bats (3)
 
 | Test | Description |
 |------|-------------|
 | `_compose_project hands compose the physical path of its own checkout, whatever the caller exported (base#1598)` | - |
+| `_compose_project keeps one record per checkout and writes none on a dry run (base#1598)` | - |
+| `_compose_project keeps the record under HOME when XDG_STATE_HOME is unset (base#1598)` | - |
 
 ### test/bats/unit/drift_spec.bats (30)
 
