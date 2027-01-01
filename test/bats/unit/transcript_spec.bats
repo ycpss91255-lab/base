@@ -1278,3 +1278,13 @@ EOF
   [[ "$(readlink "${TMP_DIR}/log/build/latest.log")" == *Z-.log ]]
   grep -Fq "verb=build line" "${TMP_DIR}/log/build/latest.log"
 }
+
+@test "_transcript_prune: expired fallback logs are removed while user files survive (#3031)" {
+  cd "${TMP_DIR}"
+  touch -d '30 days ago' unknown-abcdef12.log 20260101T010203Z-.log unknown-nothex12.log notes.log
+  _transcript_prune "${TMP_DIR}" 20 14
+  assert [ -f unknown-nothex12.log ]
+  assert [ -f notes.log ]
+  assert [ ! -e unknown-abcdef12.log ]
+  assert [ ! -e 20260101T010203Z-.log ]
+}
