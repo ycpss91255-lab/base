@@ -191,6 +191,9 @@ if [[ -n "${CGT_STRICT:-}" ]]; then
   set -euo pipefail
 fi
 source "$2"
+if [[ "${CGT_READONLY:-}" == 1 ]]; then
+  readonly uid=42 gid=43 options=caller
+fi
 out=stale
 config_gen_tables "${CGT_NAME}" out
 rc=$?

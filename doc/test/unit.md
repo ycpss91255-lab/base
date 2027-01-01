@@ -2972,7 +2972,7 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: docker missing from PATH refuses with config_gen_docker_missing` | without docker the bridge path logs a build and then a build failure whose output is "command not found" -- nothing names the cause. config_gen_resolve names it. |
 | `config-gen: toml_bridge.sh and config_gen.sh in one shell keep separate tags and memos` | the two shims share one helper; their profiles and memos must not. |
 
-### test/bats/unit/config_gen_tables_spec.bats (33)
+### test/bats/unit/config_gen_tables_spec.bats (35)
 
 | Test | Description |
 |------|-------------|
@@ -3009,6 +3009,8 @@ whole derivation runs inside the fixture. Unit level (ADR-00000018).
 | `config-gen: tables uses 0:0 on rootless Docker with high uid under strict mode` | - |
 | `config-gen: tables keeps high uid on rootful Docker under strict mode` | - |
 | `config-gen: tables keeps high uid when docker info fails under strict mode` | - |
+| `config-gen: tables keeps 1000:1000 when the caller has readonly uid gid and options` | - |
+| `config-gen: tables uses 0:0 for high rootless IDs when the caller has readonly uid gid and options` | - |
 
 ### test/bats/unit/config_summary_spec.bats (2)
 

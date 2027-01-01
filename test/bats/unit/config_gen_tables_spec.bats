@@ -676,3 +676,14 @@ _assert_tables_user() {
 @test "config-gen: tables keeps high uid when docker info fails under strict mode" {
   CGT_STRICT=1 _assert_tables_user failed 1000000 1000 1000000:1000
 }
+
+@test "config-gen: tables keeps 1000:1000 when the caller has readonly uid gid and options" {
+  export CGT_READONLY=1
+  _assert_tables_user rootless 1000 1000 1000:1000
+  assert_cg_calls image run
+}
+
+@test "config-gen: tables uses 0:0 for high rootless IDs when the caller has readonly uid gid and options" {
+  export CGT_READONLY=1
+  _assert_tables_user rootless 1000000 1000000 0:0
+}
