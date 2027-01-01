@@ -2042,3 +2042,40 @@ _seed_nested_repo() {
   run git -C "${_outer}" status --porcelain
   assert_output "?? app/"
 }
+
+@test "upgrade.sh rolls docker/.base back when git-subtree does a destructive fast-forward (base#2281)" {
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  local _stub_dir="${BATS_TEST_TMPDIR}/stub_bin" _before
+  _install_destructive_ff_stub "${_stub_dir}"
+  _before="$(git rev-parse HEAD)"
+
+  run env GIT_EXEC_PATH="${_stub_dir}" TEMPLATE_REMOTE="file://${TMPL_BARE}" \
+      ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 1
+  assert_output --partial "'docker/.base/' subtree dir missing"
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(git -C "${NEST_DIR}" rev-parse HEAD)" "${_before}"
+  assert_equal "$(cat "${NEST_DIR}/docker/.base/.version")" "v0.9.5"
+  assert_equal "$(cat "${NEST_DIR}/src/app.py")" "APP"
+  run git -C "${NEST_DIR}" status --porcelain
+  assert_output ""
+}
+
+@test "upgrade.sh removes what a failed resync wrote outside docker/ and keeps the user's untracked files (base#2281)" {
+  _publish_failing_init 'top="$(git rev-parse --show-toplevel)"; echo x > "${top}/.github/workflows/made.yaml"; echo x > "${top}/docker/made"; exit 7'
+  _seed_nested_repo
+  cd "${NEST_DIR}/docker"
+  local _before
+  _before="$(git rev-parse HEAD)"
+  printf 'mine\n' > "${NEST_DIR}/notes.txt"
+  printf 'mine\n' > notes.txt
+
+  run env TEMPLATE_REMOTE="file://${TMPL_BARE}" ./.base/dist/script/base/upgrade.sh v0.9.7
+  assert_failure 7
+  assert_output --partial "repo restored to pre-upgrade state"
+  assert_equal "$(git -C "${NEST_DIR}" rev-parse HEAD)" "${_before}"
+  run git -C "${NEST_DIR}" status --porcelain
+  assert_output $'?? docker/notes.txt\n?? notes.txt'
+  assert_equal "$(cat "${NEST_DIR}/notes.txt" "${NEST_DIR}/docker/notes.txt")" $'mine\nmine'
+}
