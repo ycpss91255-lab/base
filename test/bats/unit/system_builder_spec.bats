@@ -541,3 +541,18 @@ _stopped() {
   run _run_suite
   _assert_kept "$NODE"
 }
+
+@test "recipe labels each run's container with a new random key (base#2660)" {
+  _mock_recipe
+  touch "$DAEMON/conflict"
+  cd /source
+  run just test system
+  assert [ -e "$DAEMON/started" ]
+  assert [ -s "$DAEMON/label" ]
+  local first
+  first="$(cat "$DAEMON/label")"
+  [[ "$first" == base.system.run=?* ]]
+  run just test system
+  [[ "$(cat "$DAEMON/label")" == base.system.run=?* ]]
+  assert [ "$(cat "$DAEMON/label")" != "$first" ]
+}
