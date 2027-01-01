@@ -208,21 +208,8 @@ _cg_tables_seen() {
   cat -- "${BATS_TEST_TMPDIR}/out.seen"
 }
 
-# _mock_docker_tables_exec
-#   docker records its argv; `image inspect` answers present. `run` stands
-#   in for the container: it execs the real binary (CONFIG_GEN_BIN,
-#   provisioned by script/test/test.sh) on the argv after the image, with
-#   the stdin docker -i hands it, so the answer is the binary's own. CGT_DROP_NAME=1 drops `--name <label>`, so the binary
-#   itself sees a malformed call.
-_mock_docker_tables_exec() {
-  if [[ -z "${CONFIG_GEN_BIN:-}" || ! -x "${CONFIG_GEN_BIN}" ]]; then
-    fail "ci_config_gen_unprovisioned: CONFIG_GEN_BIN='${CONFIG_GEN_BIN:-}' is not an executable config-gen binary; script/test/test.sh _prepare_config_gen_bin must provision it (base#1469)"
-  fi
-  export CONFIG_GEN_BIN
-  _cg_mock_docker \
-    'case "$1" in
-       image) exit 0 ;;
-       info)
+_mock_docker_tables_info() {
+  printf '%s' '       info)
          [[ $# -eq 3 && "$2" == --format ]] || exit 1
          case "${CGT_MODE:-}" in
            rootless) opts=(name=seccomp,profile=builtin name=rootless name=cgroupns) ;;
@@ -245,7 +232,24 @@ _mock_docker_tables_exec() {
              done
              echo ;;
            *) echo "unsupported format: $3" >&2; exit 64 ;;
-         esac ;;
+         esac ;;'
+}
+
+# _mock_docker_tables_exec
+#   docker records its argv; `image inspect` answers present. `run` stands
+#   in for the container: it execs the real binary (CONFIG_GEN_BIN,
+#   provisioned by script/test/test.sh) on the argv after the image, with
+#   the stdin docker -i hands it, so the answer is the binary's own. CGT_DROP_NAME=1 drops `--name <label>`, so the binary
+#   itself sees a malformed call.
+_mock_docker_tables_exec() {
+  if [[ -z "${CONFIG_GEN_BIN:-}" || ! -x "${CONFIG_GEN_BIN}" ]]; then
+    fail "ci_config_gen_unprovisioned: CONFIG_GEN_BIN='${CONFIG_GEN_BIN:-}' is not an executable config-gen binary; script/test/test.sh _prepare_config_gen_bin must provision it (base#1469)"
+  fi
+  export CONFIG_GEN_BIN
+  _cg_mock_docker \
+    'case "$1" in
+       image) exit 0 ;;
+'"$(_mock_docker_tables_info)"'
        run)
          shift
          src=""
