@@ -600,6 +600,45 @@ _check_smoke_move() {
   done
 }
 
+@test "smoke tree ignores heredoc only sources (#3129)" {
+  _check_smoke_move $'RUN <<EOF\nCOPY test/smoke/a.bats /a\nEOF\n' $'RUN <<EOF\nCOPY test/smoke/a.bats /a\nEOF\n' decline
+}
+
+@test "smoke tree preserves RUN heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'RUN <<EOF' $'RUN <<-EOF' $'RUN <<\'EOF\''; do
+    _block="$_head"$'\nCOPY test/smoke/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_move "$_block"$'COPY test/smoke/b.bats /b\n' "$_block"$'COPY test/bats/smoke/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke tree preserves file heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'COPY <<"EOF" /a' $'ADD <<EOF /b' $'ONBUILD COPY <<EOF /a' $'ONBUILD RUN <<EOF'; do
+    _block="$_head"$'\nCOPY test/smoke/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_move "$_block"$'COPY test/smoke/b.bats /b\n' "$_block"$'COPY test/bats/smoke/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke tree preserves multiple heredocs (#3129)" {
+  _check_smoke_move $'COPY <<ONE <<\'TWO\' /out/\nCOPY test/smoke/a.bats /a\nONE\nCOPY test/smoke/a.bats /a\nTWO\nCOPY test/smoke/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY test/smoke/a.bats /a\nONE\nCOPY test/smoke/a.bats /a\nTWO\nCOPY test/bats/smoke/shared/b.bats /b\n'
+}
+
+@test "smoke tree ignores literal shift operators (#3129)" {
+  local _line
+  for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
+    _check_smoke_move "$_line"$'\nCOPY test/smoke/b.bats /b\n' "$_line"$'\nCOPY test/bats/smoke/shared/b.bats /b\n'
+  done
+}
+
 @test "smoke tree guards unrewritable continued sources (#3129)" {
   local _src _input
   for _src in $'test/smoke/*.bats' $'test/smoke/a.ba\\\nts' $'test/smoke/b.bats test/smoke/*.bats' $'test/smoke/b.bats test/smoke/a.ba\\\nts'; do

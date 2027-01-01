@@ -4808,6 +4808,45 @@ _check_local_aliases() {
   done
 }
 
+@test "smoke COPY ignores heredoc only sources (#3129)" {
+  _check_smoke_copy $'RUN <<EOF\nCOPY @old/a.bats /a\nEOF\n'
+}
+
+@test "smoke COPY preserves RUN heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'RUN <<EOF' $'RUN <<-EOF' $'RUN <<\'EOF\''; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY preserves file heredoc bodies (#3129)" {
+  local _head _block
+  for _head in $'COPY <<"EOF" /a' $'ADD <<EOF /b' $'ONBUILD COPY <<EOF /a' $'ONBUILD RUN <<EOF'; do
+    _block="$_head"$'\nCOPY @old/a.bats /a\n'
+    if [[ "$_head" == *'<<-'* ]]; then
+      _block+=$'\t'
+    fi
+    _block+=$'EOF\n'
+    _check_smoke_copy "$_block"$'COPY @old/b.bats /b\n' "$_block"$'COPY @new/shared/b.bats /b\n'
+  done
+}
+
+@test "smoke COPY preserves multiple heredocs (#3129)" {
+  _check_smoke_copy $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @old/b.bats /b\n' $'COPY <<ONE <<\'TWO\' /out/\nCOPY @old/a.bats /a\nONE\nCOPY @old/a.bats /a\nTWO\nCOPY @new/shared/b.bats /b\n'
+}
+
+@test "smoke COPY ignores literal shift operators (#3129)" {
+  local _line
+  for _line in $'RUN cat <<<word' $'RUN echo $((1<<2))' $'RUN echo "<<EOF"'; do
+    _check_smoke_copy "$_line"$'\nCOPY @old/b.bats /b\n' "$_line"$'\nCOPY @new/shared/b.bats /b\n'
+  done
+}
+
 @test "smoke COPY guards unrewritable continued sources (#3129)" {
   local _src _input
   for _src in $'@old/*.bats' $'@old/a.ba\\\nts' $'@old/b.bats @old/a.ba\\\nts'; do
