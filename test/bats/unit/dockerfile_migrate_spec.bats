@@ -4449,3 +4449,7 @@ _check_smoke_copy() {
 @test "smoke COPY after a comment ending in backslash is rewritten (#3129)" {
   _check_smoke_copy $'# note \\\nCOPY @old/a.bats /a\nCOPY @old/b.bats /b\n' $'# note \\\nCOPY @new/shared/a.bats /a\nCOPY @new/shared/b.bats /b\n'
 }
+
+@test "smoke COPY uses the stage after a trailing comment backslash (#3129)" {
+  _check_smoke_copy $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @old/ /out/\n' $'FROM alpine AS build\n# note \\\nFROM scratch AS final\nCOPY @new/shared/ /out/\n'
+}
