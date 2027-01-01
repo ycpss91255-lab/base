@@ -400,6 +400,113 @@ func TestMutationJudgesATimedOutMutantAlone(t *testing.T) {
 	}
 }
 
+const mainSource = `package main
+
+func main() {}
+
+func Pos(n int) bool {
+	return n > 0
+}
+`
+
+const resolvingGremlins = `#!/bin/sh
+d="${0%/*}"
+out= last=
+for a; do
+  [ "$last" = -o ] && out="$a"
+  last="$a"
+done
+target="$(cd "$last" && pwd -P)"
+module="$(cd "$d/../module" && pwd -P)"
+rel="${target#"$module"/}"
+name="$(sed -n 's/^package //p' "$target/main.go")"
+pkg=` + mod + `
+p="$rel"
+while [ "$p" != . ]; do
+  case "$p" in *"$name") pkg="` + mod + `/$p"; break ;; esac
+  p="$(dirname "$p")"
+done
+rm -rf "$d/work"
+cp -R "$module" "$d/work"
+judge() {
+  sed "s/n > 0/n $1 0/" "$target/main.go" >"$d/work/$rel/main.go"
+  (cd "$d/work/$rel" && go test -timeout 12s -failfast "$pkg") >/dev/null 2>&1
+  case $? in 1) echo KILLED ;; 2) echo 'NOT VIABLE' ;; *) echo LIVED ;; esac
+}
+printf '{"files":[{"file_name":"main.go","mutations":[%s,%s]}]}' \
+  '{"type":"CONDITIONALS_BOUNDARY","status":"'"$(judge '>=')"'","line":6,"column":11}' \
+  '{"type":"CONDITIONALS_NEGATION","status":"'"$(judge '<=')"'","line":6,"column":11}' >"$out"
+`
+
+const mainGo = `#!/bin/sh
+d="${0%/*}"
+if [ "$1" = list ]; then
+  printf '%s\n' '{"ImportPath":"` + mod + `/cmd/tool","Name":"main"}'
+  exit 0
+fi
+src= last=
+for a; do
+  [ "$last" = -overlay ] && src="$(sed -n 's/.*:"\([^"]*\)".*/\1/p' "$a")"
+  last="$a"
+done
+root="$(pwd -P)"
+while [ ! -e "$root/go.mod" ] && [ "$root" != / ]; do root="$(dirname "$root")"; done
+case "$last" in
+` + mod + `/*) at="$root${last#` + mod + `}" ;;
+. | ./*) at="$(cd "$last" && pwd -P)" ;;
+*) at= ;;
+esac
+if [ "$at" != "$root/cmd/tool" ]; then
+  printf '%s\n' '{"Action":"output","Output":"FAIL [setup failed]\n"}' '{"Action":"fail"}'
+  exit 1
+fi
+op="$(sed -n 's/.*return n *\([<>=]*\) *0.*/\1/p' "${src:-$at/main.go}")"
+grep -qxFe "$op" "$d/fails" || exit 0
+printf '%s\n' '{"Action":"fail","Package":"` + mod + `/cmd/tool","Test":"T"}'
+exit 1
+`
+
+func mutateMain(t *testing.T, fails string) (int, string) {
+	t.Helper()
+	dir := t.TempDir()
+	bin := fake(t, dir, map[string]string{"go": mainGo, "fails": fails})
+	module, reports := filepath.Join(dir, "module"), filepath.Join(dir, "reports")
+	tool := filepath.Join(module, "cmd", "tool")
+	err := errors.Join(os.MkdirAll(tool, 0o755), os.Mkdir(reports, 0o755),
+		os.WriteFile(filepath.Join(bin, "gremlins"), []byte(resolvingGremlins), 0o755),
+		os.WriteFile(filepath.Join(module, "go.mod"), []byte("module "+mod+"\n\ngo 1.21\n"), 0o644),
+		os.WriteFile(filepath.Join(tool, "main.go"), []byte(mainSource), 0o644),
+		os.WriteFile(filepath.Join(dir, "manifest"), []byte(mhead+"M\tdockerfile/config-gen/cmd/tool/main.go\n"), 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(module)
+	var out, errOut bytes.Buffer
+	status := run([]string{"mutation", "--manifest", filepath.Join(dir, "manifest"), "--module", mod, "--reports", reports}, &out, &errOut)
+	return status, errOut.String()
+}
+
+func TestMutationJudgesAMainPackageByItsOwnTests(t *testing.T) {
+	const pkg = mod + "/cmd/tool"
+	cases := []struct {
+		name, fails string
+		status      int
+		verdict     string
+	}{
+		{"tests that assert nothing", "", 1, pkgFailed + pkg + " reason=below measured=0.0 "},
+		{"tests that catch one mutant of two", ">=\n", 1, pkgFailed + pkg + " reason=below measured=50.0 "},
+		{"tests that catch every mutant", ">=\n<=\n", 0, pkg + " ok efficacy=100.0\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			status, errOut := mutateMain(t, c.fails)
+			if status != c.status || !strings.Contains(errOut, c.verdict) {
+				t.Errorf("status %d, stderr %q, want status %d and %q", status, errOut, c.status, c.verdict)
+			}
+		})
+	}
+}
+
 const toolchainSource = `package a
 
 import "syscall"
