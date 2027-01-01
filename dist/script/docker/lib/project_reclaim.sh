@@ -822,7 +822,7 @@ _reclaim_orphan_projects() {
     "age_unreadable=${_refused_age}"
 
   local _image_rc=0
-  _reclaim_orphan_images "${_grace_s}" "${2:-auto}" || _image_rc=$?
+  _reclaim_orphan_images "${_grace_s}" "${2:-auto}" "${3:-}" || _image_rc=$?
 
   if (( ${#_victims[@]} == 0 )); then
     return "${_image_rc}"
@@ -1023,7 +1023,7 @@ _product_size() {
 
 _reclaim_product() {
   local _ref="$1" _path="$2" _mode="$3" _bytes _size
-  local -n _count_out="$4" _bytes_out="$5"
+  local -n _candidates="$4" _bytes_out="$5"
   local -n _why_product="$6"
   [[ "${_ref%:*}" != "${DOCKER_HUB_USER:-local}/${IMAGE_NAME:-}" ]] || return 1
   _why_product="cannot inspect image size"
@@ -1038,14 +1038,45 @@ _reclaim_product() {
     fi
     return 1
   fi
-  _count_out=$(( _count_out + 1 ))
+  _candidates+=("${_ref}" "${_size}" "${_path}")
   _bytes_out=$(( _bytes_out + _bytes ))
-  [[ "${_mode}" == prune ]] || return 1
-  _log_info reclaim reclaim_product_candidate "display=${_ref} ${_size} ${_path}" \
-    "image=${_ref}" "size=${_size}" "path=${_path}"
-  [[ "${DRY_RUN:-false}" != true ]] || return 0
-  docker rmi "${_ref}" >/dev/null 2>&1 || _log_warn reclaim reclaim_image_rm_failed \
-    "display=could not retire ${_ref}" "image=${_ref}"
+  [[ "${_mode}" == prune ]]
+}
+
+_reclaim_finish_products() {
+  local _mode="$1" _save="$2" _valid="$3" _total="$4"
+  local -n _items="$5" _kept_out="$6"
+  local _i _ref _size _path _count=$(( ${#_items[@]} / 3 ))
+  if [[ "${_mode}" == stop ]]; then
+    (( _count > 0 )) || return 0
+    _size="$(_product_size "${_total}")" || return 0
+    _log_info reclaim reclaim_product_hint \
+      "display=${_count} product images (${_size}): just docker prune --orphan-projects" \
+      "count=${_count}" "size=${_size}"
+    return 0
+  fi
+  [[ "${_valid}" == true ]] || return 0
+  if [[ -n "${_save}" ]] && ! "${_save}" 2>/dev/null; then
+    _log_warn reclaim checkout_record_failed "display=cannot write checkout record; keeping product images"
+    _kept_out=$(( _kept_out + _count ))
+    for (( _i=0; _i<${#_items[@]}; _i+=3 )); do
+      _log_info reclaim reclaim_image_kept "display=keeping ${_items[_i]}: cannot write checkout record" \
+        "image=${_items[_i]}" "reason=cannot write checkout record"
+    done
+    return 0
+  fi
+  for (( _i=0; _i<${#_items[@]}; _i+=3 )); do
+    _ref="${_items[_i]}"
+    _size="${_items[_i+1]}"
+    _path="${_items[_i+2]}"
+    _log_info reclaim reclaim_product_candidate "display=${_ref} ${_size} ${_path}" \
+      "image=${_ref}" "size=${_size}" "path=${_path}"
+    [[ "${DRY_RUN:-false}" != true ]] || continue
+    if ! docker rmi "${_ref}" >/dev/null 2>&1; then
+      _kept_out=$(( _kept_out + 1 ))
+      _log_warn reclaim reclaim_image_rm_failed "display=could not retire ${_ref}" "image=${_ref}"
+    fi
+  done
 }
 
 _reclaim_image_candidate() {
@@ -1061,7 +1092,16 @@ _reclaim_image_candidate() {
   _facts="$(_reclaim_image_facts "${_ref}")" || return 2
   _reclaim_parse_image_facts "${_facts}" _created _path || return 2
   _why_image=""
-  [[ "${_path}" == /* && ! -e "${_path}" ]] || return 1
+  [[ -n "${_path}" ]] || return 1
+  if [[ "${_path}" != /* ]]; then
+    _why_image="relative checkout path"
+    return 1
+  fi
+  [[ ! -e "${_path}" ]] || return 1
+  if [[ -L "${_path}" ]]; then
+    _why_image="cannot resolve checkout link"
+    return 1
+  fi
   if [[ "$6" != true ]]; then
     _why_image="invalid checkout records"
     return 2
@@ -1083,16 +1123,16 @@ _reclaim_image_candidate() {
 
 _reclaim_orphan_images() {
   local _grace_s="$1" _mode="${2:-auto}" _refs _now _cutoff
-  local _ref _total=0 _count=0 _size _reason _valid=true _rc
+  local _ref _total=0 _reason _valid=true _rc
   local _scanned=0 _kept=0 _unreadable=0
-  local -a _victims=() _records=()
+  local -a _victims=() _records=() _products=()
+  if ! _checkout_records _records 2>/dev/null; then
+    _valid=false
+    _log_warn reclaim checkout_records_invalid "display=invalid or unreadable checkout record; keeping images"
+  fi
   if ! _refs="$(_reclaim_docker_labelled_images)"; then
     _log_err reclaim reclaim_artifacts_unreadable "display=cannot list the images carrying a ${_RECLAIM_CHECKOUT_LABEL} label"
     return 1
-  fi
-  if [[ -n "${_refs}" ]] && ! _checkout_records _records 2>/dev/null; then
-    _valid=false
-    _log_warn reclaim checkout_records_invalid "display=invalid or unreadable checkout record; keeping images"
   fi
   _now="$(date +%s)" || return 1
   _cutoff=$(( _now - _grace_s ))
@@ -1102,7 +1142,7 @@ _reclaim_orphan_images() {
     _reason=""
     _rc=0
     _reclaim_image_candidate "${_ref}" "${_mode}" "${_cutoff}" _reason _victims \
-      "${_valid}" _records _count _total || _rc=$?
+      "${_valid}" _records _products _total || _rc=$?
     (( _rc != 0 )) || continue
     _kept=$(( _kept + 1 ))
     if (( _rc == 2 )); then
@@ -1113,12 +1153,7 @@ _reclaim_orphan_images() {
         "image=${_ref}" "reason=${_reason}"
     fi
   done <<< "${_refs}"
-  if [[ "${_mode}" == stop && "${_count}" -gt 0 ]]; then
-    _size="$(_product_size "${_total}")" || return 0
-    _log_info reclaim reclaim_product_hint \
-      "display=${_count} product images (${_size}): just docker prune --orphan-projects" \
-        "count=${_count}" "size=${_size}"
-  fi
+  _reclaim_finish_products "${_mode}" "${3:-}" "${_valid}" "${_total}" _products _kept
   _log_info reclaim reclaim_image_scan \
     "display=${_scanned} labelled images; keeping ${_kept}, ${_unreadable} unreadable" \
     "scanned=${_scanned}" "kept=${_kept}" "unreadable=${_unreadable}"

@@ -405,38 +405,38 @@ _run_prune() {
 
 # ── worktree-orphans prune ───────────────────────────────────────────
 
-_ensure_env_loaded() {
-  local _workspace _owner
-  _env_file_value "${FILE_PATH}/.env.generated" WS_PATH _workspace
-  _env_file_value "${FILE_PATH}/.env.generated" DOCKER_HUB_USER _owner
-  WS_PATH="${_workspace:-${WS_PATH:-}}"
-  DOCKER_HUB_USER="${_owner:-${DOCKER_HUB_USER:-}}"
+_prune_read_env() {
+  {
+    IFS= read -r -d '' WS_PATH &&
+      IFS= read -r -d '' DOCKER_HUB_USER &&
+      IFS= read -r -d '' IMAGE_NAME
+  } < <(
+    _load_env_optional "${FILE_PATH}/.env.generated" || exit 1
+    printf '%s\0' "${WS_PATH-}" "${DOCKER_HUB_USER-}" "${IMAGE_NAME-}"
+  )
+}
+
+_prune_save_checkout() {
+  local _physical _dir
+  [[ -n "${IMAGE_NAME:-}" ]] || return 0
+  _physical="$(realpath -e -- "${FILE_PATH}" && printf .)" || return 1
+  if [[ "${DRY_RUN:-false}" == true ]]; then
+    _dir="$(_checkout_state_dir)" || return 1
+    [[ ! -e "${_dir}" || ( -d "${_dir}" && -w "${_dir}" && -x "${_dir}" ) ]]
+    return
+  fi
+  _record_checkout "${_physical%$'\n.'}"
 }
 
 _prune_orphan_projects() {
-  local IMAGE_NAME DOCKER_HUB_USER _physical _mode=prune
-  _env_file_value "${FILE_PATH}/.env.generated" DOCKER_HUB_USER DOCKER_HUB_USER
-  _env_file_value "${FILE_PATH}/.env.generated" IMAGE_NAME IMAGE_NAME
+  local _mode=prune
   if [[ "${BASE_RECLAIM_AUTO:-}" == true ]]; then
     _mode=auto
   fi
-  if [[ "${DRY_RUN}" != true && -n "${IMAGE_NAME}" ]]; then
-    if ! _physical="$(realpath -e -- "${FILE_PATH}" && printf .)" ||
-        ! _record_checkout "${_physical%$'\n.'}" 2>/dev/null; then
-      _log_warn reclaim checkout_record_failed "display=cannot write checkout record; keeping product images"
-      _mode=auto
-    fi
-  fi
-  _reclaim_orphan_projects "${GRACE_OVERRIDE}" "${_mode}"
+  _reclaim_orphan_projects "${GRACE_OVERRIDE}" "${_mode}" _prune_save_checkout
 }
 
-# _resolve_workspace sets _RESOLVED_WORKSPACE from (in order):
-#   --workspace flag override, then $WS_PATH from .env (if .env exists).
-# Exits 2 with a hint when neither resolves. Always loads .env so the
-# subsequent _resolve_owner call inherits DOCKER_HUB_USER even when
-# --workspace bypassed the WS_PATH lookup.
 _resolve_workspace() {
-  _ensure_env_loaded
   if [[ -n "${WORKSPACE_OVERRIDE:-}" ]]; then
     _RESOLVED_WORKSPACE="${WORKSPACE_OVERRIDE}"
     return 0
@@ -455,7 +455,6 @@ _resolve_workspace() {
 #   Username → $USER → `id -un`). Never empty — at minimum $USER /
 #   id -un produce a value, so this function does not exit.
 _resolve_owner() {
-  _ensure_env_loaded
   if [[ -n "${OWNER_OVERRIDE:-}" ]]; then
     _RESOLVED_OWNER="${OWNER_OVERRIDE}"
     return 0
@@ -733,6 +732,9 @@ main() {
     esac
   done
   export DRY_RUN
+  if [[ "${DO_WORKTREE_ORPHANS}" == true || "${DO_ORPHAN_PROJECTS}" == true ]]; then
+    _prune_read_env || return 1
+  fi
 
   # No target selected → print help-y error and exit 2 (not 0; caller likely
   # invoked us by mistake — avoid silent no-op).
