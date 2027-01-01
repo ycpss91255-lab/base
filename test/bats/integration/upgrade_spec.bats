@@ -2304,3 +2304,13 @@ EOF
   cmp "$BATS_TEST_TMPDIR/.setup.conf.local" .setup.conf.local || failed=1
   assert_equal "$failed" 0
 }
+
+@test "nested upgrade help respects transcript opt-out with relative FILE_PATH (base#2281)" {
+  _seed_nested_repo
+  cd "$NEST_DIR/docker"
+  printf '[logging]\nwrapper_transcript = false\n' > setup.toml
+  run env -u WRAPPER_TRANSCRIPT FILE_PATH=. ./.base/dist/script/base/upgrade.sh --help
+  assert_success
+  assert [ ! -e ../log ]
+  assert [ ! -e log ]
+}
