@@ -343,3 +343,25 @@ _run_suite_strict() {
   run _daemon_holds
   assert_output ""
 }
+
+_failed_recipe() {
+  _mock_recipe
+  touch "$DAEMON/$1"
+  cd /source
+  run --separate-stderr just test system
+  assert_failure
+  assert [ -e "$DAEMON/started" ]
+  assert [ -e "$DAEMON/present" ]
+  refute_output --partial "command not found"
+}
+
+@test "recipe leaves the existing container after a name conflict (base#2660)" {
+  _failed_recipe conflict
+  [[ "$stderr" == *"$(cat "$DAEMON/name")"* ]]
+}
+
+@test "recipe warns and keeps the container when lookup fails (base#2660)" {
+  _failed_recipe query_error
+  [[ "$stderr" =~ (query|lookup|list|查詢) ]]
+  [[ "$stderr" =~ (fail|error|失敗) ]]
+}
