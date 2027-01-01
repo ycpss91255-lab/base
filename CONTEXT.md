@@ -474,7 +474,14 @@ _Avoid_: minimum version, last N releases.
   - `MONITOR_LABEL` — the issue label. It is one half of the dedupe pair
     (label + target version), so changing it between runs makes the
     "is one already open?" query miss and the monitor files a duplicate.
-    Default `base-upgrade`.
+    When the repo is behind and no tracking issue is open for the target
+    version, the monitor queries existing labels (full name,
+    case-insensitively) and creates `MONITOR_LABEL` if absent without
+    modifying an existing label. A failed lookup skips label creation.
+    The monitor reports either label error and still tries to file the
+    issue. Only failure to file the issue returns a nonzero status at
+    this step. Comma-separated labels go directly to issue creation
+    unchanged. Default `base-upgrade`.
   - `BASE_VERSION_FILE` — an explicit path to the local `.version`,
     instead of walking up to the subtree root carrying `.version` +
     `dist/`. Used by the monitor's own specs to pin a version without a
