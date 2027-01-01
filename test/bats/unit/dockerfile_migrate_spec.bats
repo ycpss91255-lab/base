@@ -4505,3 +4505,10 @@ _check_smoke_copy() {
   _check_smoke_copy $'COPY payload \\\n\n  @old/\n'
   _check_smoke_copy $'COPY payload \\\n# note\n  @old/\n'
 }
+
+@test "smoke COPY never reads paths or options from comments (#3129)" {
+  _check_smoke_copy $'COPY \\\n# @old/ stays\n  @old/ /out/\n' $'COPY \\\n# @old/ stays\n  @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY \\\n  # @old/ stays \\\n  @old/ /out/\n' $'COPY \\\n  # @old/ stays \\\n  @new/shared/ /out/\n'
+  _check_smoke_copy $'COPY \\\n# --from=other\n  @old/a.bats /a\n' $'COPY \\\n# --from=other\n  @new/shared/a.bats /a\n'
+  _check_smoke_copy $' \t# note \\\nCOPY @old/a.bats /a\n' $' \t# note \\\nCOPY @new/shared/a.bats /a\n'
+}
