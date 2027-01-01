@@ -74,7 +74,7 @@ _logrotate_prune() {
   for _f in "${_dir}"/*.log; do
     [[ -f "${_f}" && ! -h "${_f}" ]] || continue
     _base="${_f##*/}"
-    [[ "${_base}" == "${_link}" ]] && continue
+    [[ "${_base}" == "${_link}" || "${_base}" == *$'\n'* ]] && continue
     if [[ -n "${_re}" && ! "${_base}" =~ ${_re} ]]; then
       continue
     fi
