@@ -233,20 +233,20 @@ tool_image_ensure() {
 #   failing that the tag is derived, provisioned when absent, and
 #   memoised. Prints nothing; answers non-zero, having said why.
 tool_image_resolve() {
-  local _ns="${1:?"${FUNCNAME[0]}: missing ns"}"
-  local _override="${_TOOL_IMAGE_OVERRIDE[${_ns}]}"
-  local _memo="${_TOOL_IMAGE_MEMO[${_ns}]}"
-  if [[ -n "${!_override:-}" ]]; then
-    printf -v "${_memo}" '%s' "${!_override}"
+  local _tir_ns="${1:?"${FUNCNAME[0]}: missing ns"}"
+  local _tir_override="${_TOOL_IMAGE_OVERRIDE[${_tir_ns}]}"
+  local _tir_memo="${_TOOL_IMAGE_MEMO[${_tir_ns}]}"
+  if [[ -n "${!_tir_override:-}" ]]; then
+    printf -v "${_tir_memo}" '%s' "${!_tir_override}"
     return 0
   fi
-  [[ -n "${!_memo:-}" ]] && return 0
-  local _image
-  _image="$(tool_image_derive "${_ns}")" || return 1
-  if declare -F "_${_ns}_tool_image_preflight" > /dev/null; then
-    "_${_ns}_tool_image_preflight" "${_image}" || return 1
+  [[ -n "${!_tir_memo:-}" ]] && return 0
+  local _tir_image
+  _tir_image="$(tool_image_derive "${_tir_ns}")" || return 1
+  if declare -F "_${_tir_ns}_tool_image_preflight" > /dev/null; then
+    "_${_tir_ns}_tool_image_preflight" "${_tir_image}" || return 1
   fi
-  tool_image_ensure "${_ns}" "${_image}" || return 1
-  printf -v "${_memo}" '%s' "${_image}"
+  tool_image_ensure "${_tir_ns}" "${_tir_image}" || return 1
+  printf -v "${_tir_memo}" '%s' "${_tir_image}"
   return 0
 }

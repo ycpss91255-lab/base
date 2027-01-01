@@ -987,3 +987,517 @@ EOF
     assert_output "${_expect}"
   done
 }
+
+_run_setup_cmd() {
+  local _script="${TEMP_DIR}/run_setup.sh"
+  cat > "${_script}" <<'EOF'
+set -euo pipefail
+source /source/dist/script/docker/wrapper/setup.sh
+main "$@"
+EOF
+  bash "${_script}" "$@"
+}
+
+@test "setup set and _write_setup_conf keep quoted header names with ] or # when comment has no ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[logging."a]b"] # plain note
+driver = "json-file"
+
+[logging.'c#d'] # plain note
+driver = "json-file"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[logging."a]b"] # plain note
+driver = "local"
+
+[logging.'c#d'] # plain note
+driver = "local"
+EOF
+
+  run _run_setup_cmd set 'logging.a]b.driver' local --base-path "${_repo}" -q
+  assert_success
+  run _run_setup_cmd set 'logging.c#d.driver' local --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=('logging.a]b.driver' 'logging.c#d.driver')
+  local -a _vals=(local local)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'logging.a]b\tdriver\tlocal'
+  assert_line $'logging.c#d\tdriver\tlocal'
+}
+
+@test "writers keep non-TOML INI behavior when header comment contains ]" {
+  local _up="${TEMP_DIR}/ini_upsert.conf"
+  local _wr="${TEMP_DIR}/ini_write.conf"
+  local _want="${TEMP_DIR}/want.conf"
+  cat > "${_up}" <<'EOF'
+[network] # note [x]
+mode = host
+EOF
+  cp "${_up}" "${_wr}"
+  cat > "${_want}" <<'EOF'
+[network] # note [x]
+mode = host
+
+[network]
+mode = bridge
+EOF
+
+  run _upsert_conf_value "${_up}" network mode bridge
+  assert_success
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${_wr}" "${_wr}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_up}"
+  assert_success
+  assert_output ""
+  run diff -u "${_want}" "${_wr}"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set and _write_setup_conf update first list entry when header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "2"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+
+  run _run_setup_cmd set build.arg_1 A=2 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_1)
+  local -a _vals=(A=2)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=2'
+  assert_line $'build\targ_2\tB=1'
+}
+
+@test "setup set and _write_setup_conf update second list entry when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "2"
+EOF
+
+  run _run_setup_cmd set build.arg_2 B=2 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_2)
+  local -a _vals=(B=2)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  assert_line $'build\targ_2\tB=2'
+  refute_line --regexp $'^build\targ_3\t'
+}
+
+@test "setup set and _write_setup_conf update table key when header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network] # note [x]
+mode = "host"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[network] # note [x]
+mode = "bridge"
+EOF
+
+  run _run_setup_cmd set network.mode bridge --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'network\tmode\tbridge'
+}
+
+@test "setup set and _write_setup_conf recognize quoted header names with ] or # before comment containing ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[logging."a]b#c"] # note [x]
+driver = "json-file"
+
+[logging.'d]e#f'] # tag [y]
+driver = "json-file"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[logging."a]b#c"] # note [x]
+driver = "local"
+
+[logging.'d]e#f'] # tag [y]
+driver = "local"
+EOF
+
+  run _run_setup_cmd set 'logging.a]b#c.driver' local --base-path "${_repo}" -q
+  assert_success
+  run _run_setup_cmd set 'logging.d]e#f.driver' local --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=('logging.a]b#c.driver' 'logging.d]e#f.driver')
+  local -a _vals=(local local)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'logging.a]b#c\tdriver\tlocal'
+  assert_line $'logging.d]e#f\tdriver\tlocal'
+}
+
+@test "_conf_toml_header_uncomment handles escaped quotes in headers and keeps non-header lines verbatim" {
+  local _out _trimmed _line
+
+  _conf_toml_header_uncomment '[logging."a\"]b"] # note [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[logging."a\"]b"]'
+
+  _conf_toml_header_uncomment '[logging."a\\"] # note [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[logging."a\\"]'
+
+  _conf_toml_header_uncomment '[["build"."args"]] # first [x]' _out
+  _trimmed="${_out%"${_out##*[![:space:]]}"}"
+  assert_equal "${_trimmed}" '[["build"."args"]]'
+
+  for _line in \
+    '  [1, 2], # array elem' \
+    '[network] extra # note' \
+    '[network]] # extra bracket' \
+    '[[build.args] # missing bracket'; do
+    _conf_toml_header_uncomment "${_line}" _out
+    assert_equal "${_out}" "${_line}"
+  done
+}
+
+@test "setup add appends next list entry without padding when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/add_repo"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+
+  run _run_setup_cmd add build.arg C=3 --base-path "${_repo}"
+  assert_success
+  assert_line '[setup] add [[build.args]] key = "C", value = "3"'
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run toml_bridge_parse "${_repo}/setup.toml" --kv
+  assert_success
+  assert_line $'build\targ_1\tA=1'
+  assert_line $'build\targ_2\tB=1'
+  assert_line $'build\targ_3\tC=3'
+  refute_line --regexp $'^build\targ_4\t'
+}
+
+@test "setup remove deletes first or second list entry when first header comment contains ]" {
+  local _r1="${TEMP_DIR}/rm1" _r2="${TEMP_DIR}/rm2"
+  local _w1="${TEMP_DIR}/w1.toml" _w2="${TEMP_DIR}/w2.toml"
+  mkdir -p "${_r1}" "${_r2}"
+  cat > "${_r1}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_r1}/setup.toml" "${_r2}/setup.toml"
+  cat > "${_w1}" <<'EOF'
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cat > "${_w2}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+EOF
+
+  run _run_setup_cmd remove build.arg_1 --base-path "${_r1}"
+  assert_success
+  assert_line '[setup] remove [[build.args]] key = "A", value = "1"'
+  run diff -u "${_w1}" "${_r1}/setup.toml"
+  assert_success
+  assert_output ""
+
+  run _run_setup_cmd remove build.arg B=1 --base-path "${_r2}"
+  assert_success
+  assert_line '[setup] remove [[build.args]] key = "B", value = "1"'
+  run diff -u "${_w2}" "${_r2}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup remove deletes table key when header comment contains ]" {
+  local _repo="${TEMP_DIR}/rm_tbl"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network] # note [x]
+mode = "host"
+ipc = "host"
+EOF
+  cat > "${_want}" <<'EOF'
+[network] # note [x]
+ipc = "host"
+EOF
+
+  run _run_setup_cmd remove network.mode --base-path "${_repo}"
+  assert_success
+  assert_line '[setup] remove [network] mode = host'
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set and _write_setup_conf leave next table alone when its header comment contains ]" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[network]
+mode = "host"
+
+[gui] # see [x] first
+mode = "auto"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[network]
+mode = "bridge"
+
+[gui] # see [x] first
+mode = "auto"
+EOF
+
+  run _run_setup_cmd set network.mode bridge --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(network.mode)
+  local -a _vals=(bridge)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_want}" "${_tui}"
+  assert_success
+  assert_output ""
+}
+
+@test "setup set and _write_setup_conf leave next table alone when its header has escaped quotes and ] in comment" {
+  local _repo="${TEMP_DIR}/set_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[logging]
+driver = "json-file"
+
+[logging."a\"]b"] # see [x] first
+driver = "json-file"
+
+[logging."c\\"] # see [x] first
+driver = "json-file"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[logging]
+driver = "local"
+
+[logging."a\"]b"] # see [x] first
+driver = "json-file"
+
+[logging."c\\"] # see [x] first
+driver = "json-file"
+EOF
+
+  run _run_setup_cmd set logging.driver local --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(logging.driver)
+  local -a _vals=(local)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_repo}/setup.toml"
+  assert_success
+  assert_output ""
+  run diff -u "${_want}" "${_tui}"
+  assert_success
+  assert_output ""
+}
+
+@test "_write_setup_conf appends next list entry like setup add when first header comment contains ]" {
+  local _repo="${TEMP_DIR}/add_repo"
+  local _tui="${TEMP_DIR}/tui.toml"
+  local _want="${TEMP_DIR}/want.toml"
+  mkdir -p "${_repo}"
+  cat > "${_repo}/setup.toml" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+EOF
+  cp "${_repo}/setup.toml" "${_tui}"
+  cat > "${_want}" <<'EOF'
+[[build.args]] # first [x]
+key = "A"
+value = "1"
+
+[[build.args]]
+key = "B"
+value = "1"
+
+[[build.args]]
+key = "C"
+value = "3"
+EOF
+
+  run _run_setup_cmd add build.arg C=3 --base-path "${_repo}" -q
+  assert_success
+
+  local -a _keys=(build.arg_3)
+  local -a _vals=(C=3)
+  run _write_setup_conf "${_tui}" "${_tui}" _keys _vals
+  assert_success
+
+  run diff -u "${_want}" "${_tui}"
+  assert_success
+  assert_output ""
+  run diff -u "${_repo}/setup.toml" "${_tui}"
+  assert_success
+  assert_output ""
+}

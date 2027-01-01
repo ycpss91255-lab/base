@@ -288,3 +288,61 @@ printf '%s\n' \"\${a}\""
   assert_success
   assert_output --regexp '^toml-bridge:[0-9a-f]{12}$'
 }
+
+_assert_demo_memo_var() {
+  local _var="${1:?}"
+  _seed_demo_subtree
+  _mock_docker present
+
+  run --separate-stderr bash -c '
+    source "$1/tool_image.sh"
+    _demo_tool_image_display() { printf "DEMO-DISPLAY kind=%s image=%s" "$1" "$2"; }
+    tool_image_define demo demo-img "$1" dockerfile/Dockerfile.demo dockerfile/demo-ctx DEMO_IMAGE "$2" --build-arg X=1
+    unset "$2"
+    tool_image_resolve demo || exit 7
+    tool_image_resolve demo || exit 8
+    printf "%s\n" "${!2-}"
+  ' _ "${LIB}" "${_var}"
+  assert_success
+  assert_output "$(_demo_expected_tag)"
+  assert_equal "$(grep -c '^image inspect' "${DOCKER_LOG}" || true)" 1
+}
+
+@test "tool-image: memo variable _ns receives the derived tag and memoises (#1475)" {
+  _assert_demo_memo_var _ns
+}
+
+@test "tool-image: memo variable _override receives the derived tag and memoises (#1475)" {
+  _assert_demo_memo_var _override
+}
+
+@test "tool-image: memo variable _memo receives the derived tag and memoises (#1475)" {
+  _assert_demo_memo_var _memo
+}
+
+@test "tool-image: memo variable _image receives the derived tag and memoises (#1475)" {
+  _assert_demo_memo_var _image
+}
+
+@test "tool-image: override sets caller memo variable even when named _ns, _override, _memo or _image (#1475)" {
+  _seed_demo_subtree
+  _mock_docker absent
+
+  local _var _out=""
+  for _var in _ns _override _memo _image; do
+    run --separate-stderr bash -c '
+      export DEMO_IMAGE=pinned/demo:1
+      source "$1/tool_image.sh"
+      _demo_tool_image_display() { printf "DEMO-DISPLAY kind=%s image=%s" "$1" "$2"; }
+      tool_image_define demo demo-img "$1" dockerfile/Dockerfile.demo dockerfile/demo-ctx DEMO_IMAGE "$2" --build-arg X=1
+      unset "$2"
+      tool_image_resolve demo || exit 7
+      printf "%s=%s\n" "$2" "${!2-}"
+    ' _ "${LIB}" "${_var}"
+    assert_success
+    _out+="${output}"$'\n'
+  done
+  assert_equal "${_out}" $'_ns=pinned/demo:1\n_override=pinned/demo:1\n_memo=pinned/demo:1\n_image=pinned/demo:1\n'
+  run cat "${DOCKER_LOG}"
+  assert_output ""
+}
