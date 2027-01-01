@@ -921,3 +921,24 @@ EOS
   assert_output --partial "tester/repo-98:devel"
   refute_output --partial "tester/repo-99:devel"
 }
+
+@test "worktree prune queries the configured daemon and leaves default daemon images alone (base#1598)" {
+  _orphans_setup_stub "${TEMP_DIR}/unused" tester
+  unset DOCKER_HOST
+  export DOCKER_IMAGES_OUTPUT="tester/repo-99:devel"
+  echo DOCKER_HOST=unix:///configured.sock >> "${SANDBOX}/.env.generated"
+  mv "${BIN_DIR}/docker" "${BIN_DIR}/default-docker"
+  cat > "${BIN_DIR}/docker" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$1" == images && "${DOCKER_HOST:-}" == unix:///configured.sock ]]; then
+  touch "${DOCKER_RMI_LOG}.queried"
+  exit 0
+fi
+exec default-docker "$@"
+EOS
+  chmod +x "${BIN_DIR}/docker"
+  run bash "${SANDBOX}/prune.sh" --worktree-orphans -y
+  [[ ! -s "${DOCKER_RMI_LOG}" ]]
+  assert_success
+  [[ -f "${DOCKER_RMI_LOG}.queried" ]]
+}
