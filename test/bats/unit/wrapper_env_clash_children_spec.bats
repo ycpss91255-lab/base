@@ -81,3 +81,15 @@ load "${BATS_TEST_DIRNAME}/wrapper_env_clash_helper"
   done
   assert_equal "$(< "${HOOK_LOG}")" "${_expected%$'\n'}"
 }
+
+@test "build.sh stops on pre hook exit 42 in a project path containing = (#3140)" {
+  mv "${SANDBOX}" "${SANDBOX}=project"
+  SANDBOX+="=project"
+  seed_env 'TARGET=devel'
+  write_script "${SANDBOX}/script/hooks/pre/build.sh" 'echo pre >> "${HOOK_LOG}"
+exit 42'
+  run_wrapper build
+  assert_equal "${status}" 42
+  assert_equal "$(< "${HOOK_LOG}")" pre
+  refute_docker_ran 'build |compose .* build '
+}
